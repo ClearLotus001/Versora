@@ -11,6 +11,9 @@ export interface TokenSearchRange {
   active?: boolean;
 }
 
+export const EMPTY_SEARCH_RANGES: TokenSearchRange[] = [];
+const EMPTY_BACKGROUND_LAYERS: readonly (string | undefined)[] = [];
+
 interface TokenTextProps {
   tokens: Token[];
   charSpans?: { highlight: boolean; text: string }[] | null;
@@ -81,13 +84,13 @@ const TokenText = memo(({
   tokens,
   charSpans,
   hlBg,
-  searchRanges = [],
+  searchRanges = EMPTY_SEARCH_RANGES,
   searchHlBg,
   activeSearchHlBg,
-  selectionRanges = [],
+  selectionRanges = EMPTY_SEARCH_RANGES,
   selectionHlBg,
   selectionTextColor,
-  backgroundLayers = [],
+  backgroundLayers = EMPTY_BACKGROUND_LAYERS,
   selectionUnderlay,
   showWhitespace = false,
 }: TokenTextProps) => {
@@ -107,86 +110,121 @@ const TokenText = memo(({
     if (!content) return null;
 
     const length = content.length;
-    const colorByIndex = new Array<string>(length).fill(colors.plain);
-    const fontStyleByIndex = new Array<number | null>(length).fill(null);
-    const diffHighlightByIndex = new Array<boolean>(length).fill(false);
-    const searchHighlightByIndex = new Array<boolean>(length).fill(false);
-    const activeSearchByIndex = new Array<boolean>(length).fill(false);
-    const selectionHighlightByIndex = new Array<boolean>(length).fill(false);
-
+    const boundaries = new Set<number>([0, length]);
+    const tokenRuns: Array<{ start: number; end: number; color: string; fontStyle: number | null }> = [];
     let offset = 0;
-    tokens.forEach((token) => {
-      const color = token.color ?? colors[token.type] ?? colors.plain;
-      const fontStyle = token.fontStyle ?? null;
-      for (let index = 0; index < token.text.length && (offset + index) < length; index += 1) {
-        colorByIndex[offset + index] = color;
-        fontStyleByIndex[offset + index] = fontStyle;
+    for (const token of tokens) {
+      if (offset >= length) break;
+      const end = Math.min(length, offset + token.text.length);
+      if (end > offset) {
+        tokenRuns.push({
+          start: offset,
+          end,
+          color: token.color ?? colors[token.type] ?? colors.plain,
+          fontStyle: token.fontStyle ?? null,
+        });
+        boundaries.add(offset);
+        boundaries.add(end);
       }
-      offset += token.text.length;
-    });
-
-    if (charSpans && charSpans.length > 0) {
-      offset = 0;
-      charSpans.forEach((span) => {
-        for (let index = 0; index < span.text.length && (offset + index) < length; index += 1) {
-          diffHighlightByIndex[offset + index] = span.highlight;
-        }
-        offset += span.text.length;
-      });
+      offset = end;
     }
 
-    searchRanges.forEach((range) => {
+    const diffRuns: Array<{ start: number; end: number }> = [];
+    if (charSpans && charSpans.length > 0) {
+      offset = 0;
+      for (const span of charSpans) {
+        if (offset >= length) break;
+        const end = Math.min(length, offset + span.text.length);
+        if (span.highlight && end > offset) {
+          diffRuns.push({ start: offset, end });
+          boundaries.add(offset);
+          boundaries.add(end);
+        }
+        offset = end;
+      }
+    }
+
+    const clampedSearchRanges: Array<{ start: number; end: number; active: boolean }> = [];
+    for (const range of searchRanges) {
       const start = Math.max(0, Math.min(length, range.start));
       const end = Math.max(start, Math.min(length, range.end));
-      for (let index = start; index < end; index += 1) {
-        searchHighlightByIndex[index] = true;
-        if (range.active) activeSearchByIndex[index] = true;
+      if (end > start) {
+        clampedSearchRanges.push({ start, end, active: Boolean(range.active) });
+        boundaries.add(start);
+        boundaries.add(end);
       }
-    });
+    }
 
-    selectionRanges.forEach((range) => {
+    const clampedSelectionRanges: Array<{ start: number; end: number }> = [];
+    for (const range of selectionRanges) {
       const start = Math.max(0, Math.min(length, range.start));
       const end = Math.max(start, Math.min(length, range.end));
-      for (let index = start; index < end; index += 1) {
-        selectionHighlightByIndex[index] = true;
+      if (end > start) {
+        clampedSelectionRanges.push({ start, end });
+        boundaries.add(start);
+        boundaries.add(end);
       }
-    });
+    }
 
+    const sortedBoundaries = Array.from(boundaries).sort((a, b) => a - b);
     const segments: AnnotatedSegment[] = [];
-    let cursor = 0;
-    while (cursor < length) {
-      const nextColor = colorByIndex[cursor] ?? colors.plain;
-      const nextFontStyle = fontStyleByIndex[cursor] ?? null;
-      const nextDiff = diffHighlightByIndex[cursor] ?? false;
-      const nextSearch = searchHighlightByIndex[cursor] ?? false;
-      const nextActive = activeSearchByIndex[cursor] ?? false;
-      const nextSelection = selectionHighlightByIndex[cursor] ?? false;
-      let end = cursor + 1;
+    let tokenCursor = 0;
+    let diffCursor = 0;
 
-      while (end < length) {
-        if (
-          (colorByIndex[end] ?? colors.plain) !== nextColor
-          || (fontStyleByIndex[end] ?? null) !== nextFontStyle
-          || (diffHighlightByIndex[end] ?? false) !== nextDiff
-          || (searchHighlightByIndex[end] ?? false) !== nextSearch
-          || (activeSearchByIndex[end] ?? false) !== nextActive
-          || (selectionHighlightByIndex[end] ?? false) !== nextSelection
-        ) {
+    for (let index = 0; index < sortedBoundaries.length - 1; index += 1) {
+      const start = sortedBoundaries[index]!;
+      const end = sortedBoundaries[index + 1]!;
+      if (end <= start) continue;
+
+      while (tokenCursor < tokenRuns.length && tokenRuns[tokenCursor]!.end <= start) tokenCursor += 1;
+      const activeToken = tokenCursor < tokenRuns.length && tokenRuns[tokenCursor]!.start <= start
+        ? tokenRuns[tokenCursor]!
+        : null;
+      const nextColor = activeToken ? activeToken.color : colors.plain;
+      const nextFontStyle = activeToken ? activeToken.fontStyle : null;
+
+      while (diffCursor < diffRuns.length && diffRuns[diffCursor]!.end <= start) diffCursor += 1;
+      const nextDiff = diffCursor < diffRuns.length && diffRuns[diffCursor]!.start <= start;
+
+      let nextSearch = false;
+      let nextActive = false;
+      for (const range of clampedSearchRanges) {
+        if (range.start <= start && range.end >= end) {
+          nextSearch = true;
+          if (range.active) nextActive = true;
+        }
+      }
+
+      let nextSelection = false;
+      for (const range of clampedSelectionRanges) {
+        if (range.start <= start && range.end >= end) {
+          nextSelection = true;
           break;
         }
-        end += 1;
       }
 
-      segments.push({
-        text: content.slice(cursor, end),
-        color: nextColor,
-        fontStyle: nextFontStyle,
-        diffHighlighted: nextDiff,
-        searchHighlighted: nextSearch,
-        activeSearch: nextActive,
-        selectionHighlighted: nextSelection,
-      });
-      cursor = end;
+      const prev = segments[segments.length - 1];
+      if (
+        prev
+        && prev.color === nextColor
+        && prev.fontStyle === nextFontStyle
+        && prev.diffHighlighted === nextDiff
+        && prev.searchHighlighted === nextSearch
+        && prev.activeSearch === nextActive
+        && prev.selectionHighlighted === nextSelection
+      ) {
+        prev.text += content.slice(start, end);
+      } else {
+        segments.push({
+          text: content.slice(start, end),
+          color: nextColor,
+          fontStyle: nextFontStyle,
+          diffHighlighted: nextDiff,
+          searchHighlighted: nextSearch,
+          activeSearch: nextActive,
+          selectionHighlighted: nextSelection,
+        });
+      }
     }
 
     return segments;

@@ -386,10 +386,36 @@ export function cleanupManagedTempFilesOnExitSync() {
   }
 }
 
-function hasSymbolicLinkPathSegment(targetPath: string): boolean {
-  const rootPath = path.parse(targetPath).root;
-  const segments = path.relative(rootPath, targetPath).split(path.sep).filter(Boolean);
-  let currentPath = rootPath;
+function hasSymbolicLinkPathSegment(targetPath: string, anchorRoot?: string): boolean {
+  const startRoot = anchorRoot ? path.resolve(anchorRoot) : path.parse(targetPath).root;
+  const relative = path.relative(startRoot, targetPath);
+  if (relative.startsWith('..') || path.isAbsolute(relative)) {
+    return true;
+  }
+  const segments = relative.split(path.sep).filter(Boolean);
+  let currentPath = startRoot;
+
+  if (!anchorRoot) {
+    for (const segment of segments) {
+      currentPath = path.join(currentPath, segment);
+      try {
+        if (fs.lstatSync(currentPath).isSymbolicLink()) return true;
+      } catch (error) {
+        if ((error as NodeJS.ErrnoException).code === 'ENOENT') return false;
+        return true;
+      }
+    }
+    return false;
+  }
+
+  // When checking inside a controlled anchor root, skip ancestral Windows
+  // junctions outside our root (e.g. C:\Users or AppData junctions) and inspect
+  // only the root node itself plus segments created beneath it.
+  try {
+    if (fs.lstatSync(startRoot).isSymbolicLink()) return true;
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code !== 'ENOENT') return true;
+  }
 
   for (const segment of segments) {
     currentPath = path.join(currentPath, segment);
@@ -439,8 +465,7 @@ export function isSafePathWithinRoot(rootPath: string, candidatePath: string): b
   const normalizedRoot = path.resolve(rootPath);
   const normalizedCandidate = path.resolve(candidatePath);
   if (!isSameOrInsidePath(toComparablePath(normalizedRoot), toComparablePath(normalizedCandidate))) return false;
-  return !hasSymbolicLinkPathSegment(normalizedRoot)
-    && !hasSymbolicLinkPathSegment(normalizedCandidate);
+  return !hasSymbolicLinkPathSegment(normalizedCandidate, normalizedRoot);
 }
 
 function isManagedTempRootSafe(tempRootPath: string | null): tempRootPath is string {

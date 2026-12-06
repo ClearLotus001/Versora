@@ -69,15 +69,19 @@ const RevisionDatePicker = memo(({
       if (wrapperRef.current?.contains(target ?? null) || panelRef.current?.contains(target ?? null)) return;
       setOpen(false);
     };
-    const handleKeyDown = (event: KeyboardEvent) => { if (event.key === 'Escape') setOpen(false); };
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key !== 'Escape') return;
+      event.stopPropagation();
+      setOpen(false);
+    };
     updateRect();
     window.addEventListener('mousedown', handlePointerDown);
-    window.addEventListener('keydown', handleKeyDown);
+    window.addEventListener('keydown', handleKeyDown, true);
     window.addEventListener('resize', updateRect);
     window.addEventListener('scroll', updateRect, true);
     return () => {
       window.removeEventListener('mousedown', handlePointerDown);
-      window.removeEventListener('keydown', handleKeyDown);
+      window.removeEventListener('keydown', handleKeyDown, true);
       window.removeEventListener('resize', updateRect);
       window.removeEventListener('scroll', updateRect, true);
     };
@@ -111,6 +115,7 @@ const RevisionDatePicker = memo(({
   const panelContent = (
     <div
       ref={panelRef}
+      data-revision-date-picker-portal="true"
       className="motion-floating-panel fixed z-[120] p-2.5 rounded-2xl border border-border-default overflow-x-hidden overflow-y-auto"
       style={{
         top: panelLayout?.top ?? ((anchorRect?.bottom ?? 0) + FLOATING_PANEL_GAP),
@@ -228,6 +233,7 @@ const RevisionDatePicker = memo(({
               <button
                 key={cell.dateValue}
                 type="button"
+                data-calendar-day={cell.isSelected || cell.isToday ? 'true' : undefined}
                 className="w-full rounded-[10px] border font-ui text-[11px] cursor-pointer transition-all duration-150 hover:brightness-110"
                 style={{
                   height: RP_UI.calendarDaySize,

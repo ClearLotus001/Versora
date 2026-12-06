@@ -32,6 +32,7 @@ import {
 import {
   localSvnUrlCache,
   localVersioningStatusCache,
+  svnBlameCache,
 } from './svnProbeCache.js';
 import type {
   RevisionOptionsPayload,
@@ -42,7 +43,6 @@ import type {
 } from './types.js';
 
 const SVN_BLAME_CACHE_LIMIT = 32;
-const svnBlameCache = new Map<string, Promise<LineBlameLine[]>>();
 
 function rememberProbePromise<T>(
   cache: Map<string, Promise<T>>,
@@ -77,7 +77,7 @@ export async function resolveLocalSvnUrl(filePath: string): Promise<string> {
   if (!candidate) return '';
 
   const resolved = await rememberProbePromise(localSvnUrlCache, candidate, async () => {
-    const result = await runSvnUtf8(['info', '--show-item', 'url', candidate]);
+    const result = await runSvnUtf8(['info', '--show-item', 'url', '--', escapeLocalSvnTarget(candidate)]);
     return result.ok ? result.stdout.trim() : '';
   });
 
@@ -236,7 +236,7 @@ export async function detectLocalSvnVersioningStatus(
       }
     }
 
-    const result = await runSvnUtf8(['status', candidate]);
+    const result = await runSvnUtf8(['status', '--', escapeLocalSvnTarget(candidate)]);
     if (!result.ok) return 'unknown';
 
     const firstLine = result.stdout
@@ -297,7 +297,7 @@ async function resolveBlameSource(
   return {
     target: escapeLocalSvnTarget(sidePath),
     revision: side === 'base' ? 'BASE' : '',
-    cacheable: side === 'base',
+    cacheable: false,
   };
 }
 
@@ -310,13 +310,15 @@ async function queryBlameSource(source: ResolvedBlameSource | null): Promise<Lin
     if (cached) return cached;
   }
 
+  let settledOk = true;
   const pending = (async () => {
     const svnArgs = ['blame', '--xml'];
     if (source.revision) svnArgs.push('-r', source.revision);
-    svnArgs.push(source.target);
+    svnArgs.push('--', source.target);
 
     const result = await runSvnUtf8(svnArgs);
     if (!result.ok) {
+      settledOk = false;
       const message = result.stderr.trim();
       if (message) logMainWarn('svn-blame', message);
       return [];
@@ -326,7 +328,18 @@ async function queryBlameSource(source: ResolvedBlameSource | null): Promise<Lin
 
   if (source.cacheable) {
     void rememberLimitedEntry(svnBlameCache, cacheKey, pending, SVN_BLAME_CACHE_LIMIT);
-    void pending.catch(() => svnBlameCache.delete(cacheKey));
+    void pending.then(
+      () => {
+        if (!settledOk && svnBlameCache.get(cacheKey) === pending) {
+          svnBlameCache.delete(cacheKey);
+        }
+      },
+      () => {
+        if (svnBlameCache.get(cacheKey) === pending) {
+          svnBlameCache.delete(cacheKey);
+        }
+      },
+    );
   }
   return pending;
 }
@@ -484,13 +497,16 @@ export async function queryRevisionOptionsForTarget(
   const svnArgs = ['log', '--xml', '--limit', String(normalized.limit + 1)];
   if (normalized.beforeRevisionId) {
     const beforeNumber = getRevisionNumberValue(normalized.beforeRevisionId);
-    if (beforeNumber != null) {
+    if (beforeNumber != null && beforeNumber > 0) {
       svnArgs.push('-r', `${Math.max(1, beforeNumber - 1)}:1`);
     }
   } else if (normalized.anchorDateTime) {
-    svnArgs.push('-r', `{${formatSvnDateQuery(normalized.anchorDateTime)}}:1`);
+    const formattedDate = formatSvnDateQuery(normalized.anchorDateTime);
+    if (formattedDate && !/[\r\n\0{}]/.test(formattedDate)) {
+      svnArgs.push('-r', `{${formattedDate}}:1`);
+    }
   }
-  svnArgs.push(peggedTarget);
+  svnArgs.push('--', peggedTarget);
 
   const result = await runSvnUtf8(svnArgs);
   if (!result.ok) {
@@ -502,9 +518,6 @@ export async function queryRevisionOptionsForTarget(
       anchorRevisionId: null,
       queryDateTime: normalized.anchorDateTime || null,
     };
-    if (!shouldBypassCache) {
-      rememberLimitedEntry(cachedRevisionOptionPages, cacheKey, payload, REVISION_OPTION_PAGES_CACHE_LIMIT);
-    }
     logDebugTiming('revision-options:fallback', {
       ms: Number((performance.now() - start).toFixed(1)),
       count: payload.items.length,

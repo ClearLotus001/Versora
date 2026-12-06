@@ -178,47 +178,46 @@ export function buildWorkbookHiddenColumnSegments(
   const segments: WorkbookHiddenColumnSegment[] = [];
   let startCol: number | null = null;
   let previousCol: number | null = null;
+  let lastVisibleColumn: number | null = null;
+  let segmentBeforeColumn: number | null = null;
   let segmentColumns: number[] = [];
 
-  allColumns.forEach((column, index) => {
+  for (let index = 0; index < allColumns.length; index += 1) {
+    const column = allColumns[index]!;
     if (!hiddenColumnSet.has(column)) {
       if (startCol != null && previousCol != null) {
-        const beforeColumn = allColumns
-          .slice(0, index)
-          .reverse()
-          .find(value => !hiddenColumnSet.has(value)) ?? null;
-        const afterColumn = column;
         segments.push({
           startCol,
           endCol: previousCol,
           columns: segmentColumns,
           count: segmentColumns.length,
-          beforeColumn,
-          afterColumn,
+          beforeColumn: segmentBeforeColumn,
+          afterColumn: column,
         });
       }
+      lastVisibleColumn = column;
       startCol = null;
       previousCol = null;
+      segmentBeforeColumn = null;
       segmentColumns = [];
-      return;
+      continue;
     }
 
-    if (startCol == null) startCol = column;
+    if (startCol == null) {
+      startCol = column;
+      segmentBeforeColumn = lastVisibleColumn;
+    }
     previousCol = column;
     segmentColumns.push(column);
-  });
+  }
 
   if (startCol != null && previousCol != null) {
-    const resolvedStartCol = startCol;
-    const beforeColumn = [...allColumns]
-      .reverse()
-      .find(value => value < resolvedStartCol && !hiddenColumnSet.has(value)) ?? null;
     segments.push({
-      startCol: resolvedStartCol,
+      startCol,
       endCol: previousCol,
       columns: segmentColumns,
       count: segmentColumns.length,
-      beforeColumn,
+      beforeColumn: segmentBeforeColumn,
       afterColumn: null,
     });
   }

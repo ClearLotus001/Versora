@@ -1,11 +1,13 @@
 import type {
   DiffLine,
   DiffTypeFilter,
+  Hunk,
   PreparedTextAnalysis,
   SplitRowDescriptor,
   TextReplacementPair,
   WorkbookRowDelta,
 } from '@/types';
+import { computeHunks } from '@/engine/text/diff';
 
 export type ConcreteDiffType = Exclude<DiffTypeFilter, 'all'>;
 
@@ -147,4 +149,63 @@ export function filterTextDiffAnalysis(
   const next = buildFilteredTextAnalysis(analysis, filter);
   cacheByFilter.set(filter, next);
   return next;
+}
+
+export function computeFilteredTextHunks(
+  diffLines: DiffLine[],
+  filter: DiffTypeFilter,
+): Hunk[] {
+  if (filter === 'all') return computeHunks(diffLines);
+  if (diffLines.length === 0) return [];
+
+  const hunks: Hunk[] = [];
+  let startIdx = -1;
+  let addCount = 0;
+  let delCount = 0;
+  let prevBaseLineNo: number | null = null;
+  let prevMineLineNo: number | null = null;
+
+  const flush = (endIdx: number) => {
+    if (startIdx < 0) return;
+    hunks.push({ startIdx, endIdx, addCount, delCount });
+    startIdx = -1;
+    addCount = 0;
+    delCount = 0;
+  };
+
+  for (let i = 0; i < diffLines.length; i += 1) {
+    const entry = diffLines[i]!;
+    if (entry.type === 'equal') {
+      flush(i - 1);
+      prevBaseLineNo = entry.baseLineNo;
+      prevMineLineNo = entry.mineLineNo;
+      continue;
+    }
+
+    const baseContiguous = entry.baseLineNo != null && prevBaseLineNo != null
+      ? entry.baseLineNo - prevBaseLineNo <= 1
+      : false;
+    const mineContiguous = entry.mineLineNo != null && prevMineLineNo != null
+      ? entry.mineLineNo - prevMineLineNo <= 1
+      : false;
+    const neitherSideTracked = (entry.baseLineNo == null || prevBaseLineNo == null)
+      && (entry.mineLineNo == null || prevMineLineNo == null);
+    const sameHunk = startIdx >= 0 && (baseContiguous || mineContiguous || neitherSideTracked);
+
+    if (!sameHunk && startIdx >= 0) {
+      flush(i - 1);
+    }
+    if (startIdx < 0) {
+      startIdx = i;
+      prevBaseLineNo = null;
+      prevMineLineNo = null;
+    }
+    if (entry.type === 'add') addCount += 1;
+    else delCount += 1;
+    if (entry.baseLineNo != null) prevBaseLineNo = entry.baseLineNo;
+    if (entry.mineLineNo != null) prevMineLineNo = entry.mineLineNo;
+  }
+
+  flush(diffLines.length - 1);
+  return hunks;
 }

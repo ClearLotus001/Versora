@@ -262,6 +262,7 @@ export function useWorkbookHorizontalDerivedState({
     );
     const cacheKey = buildWorkbookCacheSignature([
       activeSheetCacheKey,
+      protectedLineSignature,
       freezeRowNumber,
       collapseCtx,
       showOnlyDifferences,
@@ -304,6 +305,7 @@ export function useWorkbookHorizontalDerivedState({
     freezeRowNumber,
     hiddenRowNumberSet,
     hiddenRowsSignature,
+    protectedLineSignature,
     sectionRows,
   ]);
 
@@ -314,6 +316,7 @@ export function useWorkbookHorizontalDerivedState({
     );
     const cacheKey = buildWorkbookCacheSignature([
       activeSheetCacheKey,
+      protectedLineSignature,
       freezeRowNumber,
       collapseCtx,
       showOnlyDifferences,
@@ -345,6 +348,7 @@ export function useWorkbookHorizontalDerivedState({
     expandedBlocksSignature,
     freezeRowNumber,
     hiddenRowsSignature,
+    protectedLineSignature,
     renderItemsMeasured.value,
     sectionRows,
   ]);
@@ -357,6 +361,7 @@ export function useWorkbookHorizontalDerivedState({
     );
     const cacheKey = buildWorkbookCacheSignature([
       activeSheetCacheKey,
+      protectedLineSignature,
       freezeRowNumber,
       collapseCtx,
       showOnlyDifferences,
@@ -377,6 +382,7 @@ export function useWorkbookHorizontalDerivedState({
     freezeRowNumber,
     hiddenRowsSignature,
     items,
+    protectedLineSignature,
     sectionRows,
   ]);
 

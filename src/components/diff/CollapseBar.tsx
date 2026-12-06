@@ -89,48 +89,27 @@ const CollapseBar = memo(({
             width: leadingInset,
             minWidth: leadingInset,
             flexShrink: 0,
-            background: leadingSurface ?? 'var(--lnBg)',
+            background: leadingSurface ?? 'var(--ln-bg)',
             boxShadow: leadingShadow,
           }}
         />
       )}
-      <div className="flex min-w-0 flex-1 items-center flex-wrap px-2.5 gap-1.5">
-        <span className="font-code" style={{ color: palette?.subduedText }}>
-          ···
-        </span>
-        <span
-          className="font-code"
-          style={{
-            color: palette?.labelText ?? palette?.accent ?? 'var(--acc2)',
-            fontWeight: active ? 800 : 700,
-          }}>
-          {resolvedLabel}
-        </span>
-        <button
-          type="button"
-          onClick={singleActionHandler}
-          className="
-            relative z-[4] pointer-events-auto h-5 px-2 rounded-full
-            border border-border-default bg-bg-surface-solid
-            text-text-primary text-[10px] font-ui font-bold
-            cursor-pointer whitespace-nowrap
-            hover:border-accent hover:text-accent
-            active:scale-95 transition-all duration-150
-          "
-          style={{
-            borderColor: active
-              ? (palette?.buttonBorder ?? `color-mix(in srgb, ${activeAccent} 32%, transparent)`)
-              : palette?.buttonBorder,
-            color: active
-              ? (palette?.buttonText ?? activeAccent)
-              : palette?.buttonText,
-          }}>
-          {singleActionLabel}
-        </button>
-        {shouldShowPartialExpand && onExpandAll && (
+      <div className="flex min-w-0 flex-1 items-center flex-nowrap overflow-hidden px-2.5 gap-1.5">
+        <div className="sticky left-0 inline-flex items-center gap-1.5 shrink-0">
+          <span className="font-code" style={{ color: palette?.subduedText }}>
+            ···
+          </span>
+          <span
+            className="font-code"
+            style={{
+              color: palette?.labelText ?? palette?.accent ?? 'var(--acc2)',
+              fontWeight: active ? 800 : 700,
+            }}>
+            {resolvedLabel}
+          </span>
           <button
             type="button"
-            onClick={() => { onExpandAll(); }}
+            onClick={singleActionHandler}
             className="
               relative z-[4] pointer-events-auto h-5 px-2 rounded-full
               border border-border-default bg-bg-surface-solid
@@ -147,9 +126,32 @@ const CollapseBar = memo(({
                 ? (palette?.buttonText ?? activeAccent)
                 : palette?.buttonText,
             }}>
-            {resolvedExpandAllLabel}
+            {singleActionLabel}
           </button>
-        )}
+          {shouldShowPartialExpand && onExpandAll && (
+            <button
+              type="button"
+              onClick={() => { onExpandAll(); }}
+              className="
+                relative z-[4] pointer-events-auto h-5 px-2 rounded-full
+                border border-border-default bg-bg-surface-solid
+                text-text-primary text-[10px] font-ui font-bold
+                cursor-pointer whitespace-nowrap
+                hover:border-accent hover:text-accent
+                active:scale-95 transition-all duration-150
+              "
+              style={{
+                borderColor: active
+                  ? (palette?.buttonBorder ?? `color-mix(in srgb, ${activeAccent} 32%, transparent)`)
+                  : palette?.buttonBorder,
+                color: active
+                  ? (palette?.buttonText ?? activeAccent)
+                  : palette?.buttonText,
+              }}>
+              {resolvedExpandAllLabel}
+            </button>
+          )}
+        </div>
       </div>
     </div>
   );

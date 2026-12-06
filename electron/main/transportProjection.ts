@@ -83,7 +83,7 @@ export function projectTransportDiffData(data: DiffData): DiffData {
             ...snapshot.textAnalysis,
             diffLines: compactDiffLines ? [] : diffLines,
             ...(compactDiffLines ? { compactDiffLines } : {}),
-            splitRowDescriptors: [],
+            splitRowDescriptors: compactSplitRowDescriptors ? [] : snapshot.textAnalysis.splitRowDescriptors,
             ...(compactSplitRowDescriptors ? { compactSplitRowDescriptors } : {}),
           },
         }];

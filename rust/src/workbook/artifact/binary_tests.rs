@@ -206,9 +206,14 @@ fn xlsb_uses_observed_bounds_and_keeps_gap_rows_and_in_range_formula_only_cells(
     let metadata = workbook.metadata.sheets.values().next().unwrap();
     assert_eq!(metadata.row_count, Some(6));
     assert_eq!(metadata.max_columns, Some(7));
-    assert_eq!(workbook.rows.len(), 4);
-    assert_eq!(workbook.read_row(1).unwrap().cells[5].formula, "=7");
-    assert!(workbook.read_row(2).unwrap().cells.is_empty());
+    assert_eq!(workbook.rows.len(), 5);
+    let first_row = workbook.read_row(0).unwrap();
+    assert_eq!(first_row.cells[1].value, "#N/A");
+    assert_eq!(first_row.cells[1].formula, "=7");
+    let third_row = workbook.read_row(2).unwrap();
+    assert_eq!(third_row.cells[5].value, "#N/A");
+    assert_eq!(third_row.cells[5].formula, "=7");
+    assert!(workbook.read_row(3).unwrap().cells.is_empty());
 }
 
 #[test]

@@ -43,6 +43,8 @@ import {
   doesSelectionIntersectLineRange,
   isLineIdxWithinSelection,
 } from '@/utils/diff/lineRangeSelection';
+import { buildVersionRangeCopyText, hasVersionContentInRange } from '@/utils/diff/textCopy';
+import { copyText } from '@/utils/app/clipboard';
 import { buildCollapseSelectionSurfaces, getManualLineSelectionAccent } from '@/utils/diff/selectionVisuals';
 import { useCollapseNavigationState, type CollapseNavigationHandler } from '@/hooks/diff/useCollapseNavigationState';
 import { useResolvedTextLineNavigation } from '@/hooks/diff/useResolvedTextLineNavigation';
@@ -64,6 +66,7 @@ import CollapseBar from '@/components/diff/CollapseBar';
 import CollapseJumpButton from '@/components/diff/CollapseJumpButton';
 import MiniMap, { buildUnifiedMiniMapSegments } from '@/components/diff/MiniMap';
 import DiffContextMenu from '@/components/diff/DiffContextMenu';
+import { EMPTY_SEARCH_RANGES } from '@/components/shared/TokenText';
 
 const CONTEXT_LINES = 3;
 
@@ -390,9 +393,48 @@ const UnifiedPanel = memo(({
   const columnLabels = getWorkbookColumnLabels(activeWorkbookSection?.maxColumns ?? 0);
 
   useEffect(() => {
+    if (isWorkbookMode || !normalizedLineRangeSelection) return undefined;
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (!(event.ctrlKey || event.metaKey) || event.altKey || event.shiftKey) return;
+      if (event.key.toLowerCase() !== 'c') return;
+      if (textSelectionCopyText) return;
+      const active = document.activeElement;
+      if (active instanceof HTMLElement
+        && (active.matches('input, textarea, select') || active.isContentEditable)) {
+        return;
+      }
+      const { startLineIdx, endLineIdx } = normalizedLineRangeSelection;
+      const side = hasVersionContentInRange(diffLines, 'mine', startLineIdx, endLineIdx)
+        ? 'mine'
+        : 'base';
+      const text = buildVersionRangeCopyText(diffLines, side, startLineIdx, endLineIdx);
+      if (!text) return;
+      event.preventDefault();
+      void copyText(text);
+    };
+    document.addEventListener('keydown', handleKeyDown, true);
+    return () => document.removeEventListener('keydown', handleKeyDown, true);
+  }, [diffLines, isWorkbookMode, normalizedLineRangeSelection, textSelectionCopyText]);
+
+  const latestLayoutSnapshotRef = useRef(layoutSnapshot);
+  const latestSharedExpandedBlocksRef = useRef(sharedExpandedBlocks);
+  latestLayoutSnapshotRef.current = layoutSnapshot;
+  latestSharedExpandedBlocksRef.current = sharedExpandedBlocks;
+
+  useEffect(() => {
+    if (isWorkbookMode || !sharedExpandedBlocks) return;
+    setExpandedBlocks((previous) => (
+      areCollapseExpansionStatesEqual(previous, sharedExpandedBlocks)
+        ? previous
+        : cloneCollapseExpansionState(sharedExpandedBlocks)
+    ));
+  }, [isWorkbookMode, sharedExpandedBlocks]);
+
+  useEffect(() => {
     if (isWorkbookMode) return;
-    const snapshotState = sharedExpandedBlocks
-      ?? layoutSnapshot?.expandedBlocks
+    const currentSnapshot = latestLayoutSnapshotRef.current;
+    const snapshotState = latestSharedExpandedBlocksRef.current
+      ?? currentSnapshot?.expandedBlocks
       ?? EMPTY_COLLAPSE_EXPANSION_STATE;
     setExpandedBlocks((previous) => (
       areCollapseExpansionStatesEqual(previous, snapshotState)
@@ -403,11 +445,11 @@ const UnifiedPanel = memo(({
     const scroller = scrollRef.current;
     if (!scroller) return;
     const rafId = requestAnimationFrame(() => {
-      scroller.scrollTop = layoutSnapshot?.scrollTop ?? 0;
-      scroller.scrollLeft = layoutSnapshot?.scrollLeft ?? 0;
+      scroller.scrollTop = currentSnapshot?.scrollTop ?? 0;
+      scroller.scrollLeft = currentSnapshot?.scrollLeft ?? 0;
     });
     return () => cancelAnimationFrame(rafId);
-  }, [diffLines, isWorkbookMode, layoutSnapshot, sharedExpandedBlocks]);
+  }, [diffLines, isWorkbookMode]);
 
   const emitLayoutSnapshot = useCallback(() => {
     if (isWorkbookMode || !onLayoutSnapshotChange) return;
@@ -503,6 +545,7 @@ const UnifiedPanel = memo(({
               zIndex: 30,
               isolation: 'isolate',
               display: 'flex',
+              height: ROW_H,
               background: cssVar('bg1'),
               minWidth: LN_W + LN_W + 3 + (columnLabels.length * WORKBOOK_CELL_WIDTH),
             }}>
@@ -651,7 +694,7 @@ const UnifiedPanel = memo(({
                   onMineLineNumberClick={!isWorkbookMode
                     ? (event) => handleManagedLineNumberSelection(li.lineIdx, event.shiftKey)
                     : undefined}
-                  searchRanges={searchRangesByLineIdx.get(li.lineIdx) ?? []}
+                  searchRanges={searchRangesByLineIdx.get(li.lineIdx) ?? EMPTY_SEARCH_RANGES}
                   showWhitespace={showWhitespace}
                   fontSize={fontSize}
                   allowTextSelection={!isWorkbookMode}

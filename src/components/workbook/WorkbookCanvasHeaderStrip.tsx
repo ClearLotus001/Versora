@@ -1,4 +1,4 @@
-import { memo, useCallback, useLayoutEffect, useMemo, useRef, useState, type RefObject } from 'react';
+import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type RefObject } from 'react';
 import type { HorizontalVirtualColumnEntry } from '@/hooks/virtualization/useHorizontalVirtualColumns';
 import { LN_W } from '@/constants/layout';
 import { FONT_CODE, getWorkbookFontScale } from '@/constants/typography';
@@ -129,6 +129,7 @@ const WorkbookCanvasHeaderStrip = memo(({
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const sizes = useMemo(() => getWorkbookFontScale(fontSize), [fontSize]);
   const suppressClickRef = useRef(false);
+  const resizeCleanupRef = useRef<(() => void) | null>(null);
   const [cursor, setCursor] = useState<'default' | 'pointer' | 'col-resize'>('default');
   const [hiddenColumnHover, setHiddenColumnHover] = useState<WorkbookAnchorTooltipState | null>(null);
   const selectionLookup = useMemo(() => buildWorkbookSelectionLookup(selection), [selection]);
@@ -583,24 +584,36 @@ const WorkbookCanvasHeaderStrip = memo(({
     document.body.style.cursor = 'col-resize';
 
     const handlePointerMove = (moveEvent: PointerEvent) => {
-      onColumnWidthChange(hit.column, startWidth + (moveEvent.clientX - startX));
+      const deltaX = moveEvent.clientX - startX;
+      onColumnWidthChange(hit.column, startWidth + deltaX);
     };
 
-    const handlePointerUp = () => {
+    const cleanupResize = () => {
       document.body.style.userSelect = previousUserSelect;
       document.body.style.cursor = previousCursor;
       window.removeEventListener('pointermove', handlePointerMove);
       window.removeEventListener('pointerup', handlePointerUp);
       window.removeEventListener('pointercancel', handlePointerUp);
+      resizeCleanupRef.current = null;
+    };
+
+    const handlePointerUp = () => {
+      cleanupResize();
       requestAnimationFrame(() => {
         suppressClickRef.current = false;
       });
     };
 
+    resizeCleanupRef.current?.();
+    resizeCleanupRef.current = cleanupResize;
     window.addEventListener('pointermove', handlePointerMove);
     window.addEventListener('pointerup', handlePointerUp, { once: true });
     window.addEventListener('pointercancel', handlePointerUp, { once: true });
   };
+
+  useEffect(() => () => {
+    resizeCleanupRef.current?.();
+  }, []);
 
   const handleClick = (event: React.MouseEvent<HTMLCanvasElement>) => {
     if (suppressClickRef.current) return;

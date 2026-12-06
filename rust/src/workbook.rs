@@ -47,13 +47,52 @@ use self::scan::{
 };
 use self::shared_strings::{parse_shared_strings, SharedStringsStore};
 
+pub(crate) enum WorkbookFormatHint {
+    ZipXml,
+    Xlsb,
+    Xls,
+}
+
+pub(crate) fn sniff_workbook_format(file_path: &str) -> Option<WorkbookFormatHint> {
+    if let Some(ext) = Path::new(file_path)
+        .extension()
+        .and_then(|ext| ext.to_str())
+        .map(|ext| ext.to_ascii_lowercase())
+    {
+        match ext.as_str() {
+            "xlsx" | "xlsm" | "xltx" | "xltm" => return Some(WorkbookFormatHint::ZipXml),
+            "xlsb" => return Some(WorkbookFormatHint::Xlsb),
+            "xls" => return Some(WorkbookFormatHint::Xls),
+            _ => {}
+        }
+    }
+
+    let mut file = File::open(file_path).ok()?;
+    let mut header = [0u8; 8];
+    let read = file.read(&mut header).ok()?;
+    if read >= 4 && (&header[..4] == b"PK\x03\x04" || &header[..4] == b"PK\x05\x06") {
+        let archive = ZipArchive::new(file).ok()?;
+        let has_binary_workbook = (0..archive.len()).any(|idx| {
+            archive
+                .name_for_index(idx)
+                .is_some_and(|name| name.eq_ignore_ascii_case("xl/workbook.bin"))
+        });
+        return Some(if has_binary_workbook {
+            WorkbookFormatHint::Xlsb
+        } else {
+            WorkbookFormatHint::ZipXml
+        });
+    }
+    if read == 8 && header == [0xD0, 0xCF, 0x11, 0xE0, 0xA1, 0xB1, 0x1A, 0xE1] {
+        return Some(WorkbookFormatHint::Xls);
+    }
+    None
+}
+
 pub fn is_zip_workbook(file_path: &str) -> bool {
     matches!(
-        Path::new(file_path)
-            .extension()
-            .and_then(|ext| ext.to_str())
-            .map(|ext| ext.to_ascii_lowercase()),
-        Some(ref ext) if matches!(ext.as_str(), "xlsx" | "xlsm" | "xltx" | "xltm")
+        sniff_workbook_format(file_path),
+        Some(WorkbookFormatHint::ZipXml)
     )
 }
 
@@ -317,4 +356,65 @@ pub fn write_workbook_metadata_json(file_path: &str) -> io::Result<()> {
     serde_json::to_writer(&mut handle, &metadata)
         .map_err(|error| io::Error::other(error.to_string()))?;
     handle.flush()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::fs::{self, File};
+    use std::io::Write;
+    use zip::write::SimpleFileOptions;
+
+    #[test]
+    fn sniff_workbook_format_detects_magic_bytes_without_valid_extension() {
+        let dir = std::env::temp_dir().join(format!(
+            "versora_sniff_{}",
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .unwrap()
+                .as_nanos()
+        ));
+        fs::create_dir_all(&dir).unwrap();
+
+        let ole_path = dir.join("legacy.tmp");
+        fs::write(
+            &ole_path,
+            [0xD0, 0xCF, 0x11, 0xE0, 0xA1, 0xB1, 0x1A, 0xE1, 0, 0],
+        )
+        .unwrap();
+        assert!(matches!(
+            sniff_workbook_format(ole_path.to_str().unwrap()),
+            Some(WorkbookFormatHint::Xls)
+        ));
+
+        let xlsx_path = dir.join("oo_tmp");
+        {
+            let file = File::create(&xlsx_path).unwrap();
+            let mut zip = zip::ZipWriter::new(file);
+            zip.start_file("xl/workbook.xml", SimpleFileOptions::default())
+                .unwrap();
+            zip.write_all(b"<workbook/>").unwrap();
+            zip.finish().unwrap();
+        }
+        assert!(matches!(
+            sniff_workbook_format(xlsx_path.to_str().unwrap()),
+            Some(WorkbookFormatHint::ZipXml)
+        ));
+
+        let xlsb_path = dir.join("bin_tmp");
+        {
+            let file = File::create(&xlsb_path).unwrap();
+            let mut zip = zip::ZipWriter::new(file);
+            zip.start_file("xl/workbook.bin", SimpleFileOptions::default())
+                .unwrap();
+            zip.write_all(b"\0\0").unwrap();
+            zip.finish().unwrap();
+        }
+        assert!(matches!(
+            sniff_workbook_format(xlsb_path.to_str().unwrap()),
+            Some(WorkbookFormatHint::Xlsb)
+        ));
+
+        let _ = fs::remove_dir_all(&dir);
+    }
 }

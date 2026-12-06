@@ -16,8 +16,7 @@ import {
 } from '@/utils/diff/textDiffVisuals';
 import Ln from '@/components/diff/Ln';
 import LogicalTextSelectionDecorations from '@/components/shared/LogicalTextSelectionDecorations';
-import TokenText from '@/components/shared/TokenText';
-import type { TokenSearchRange } from '@/components/shared/TokenText';
+import TokenText, { EMPTY_SEARCH_RANGES, type TokenSearchRange } from '@/components/shared/TokenText';
 
 interface TextSelectionRange {
   start: number;
@@ -54,7 +53,7 @@ const DiffRow = memo(({
   widthMode = 'fill',
   isSearchMatch: _isSearchMatch,
   isActiveSearch,
-  searchRanges = [],
+  searchRanges = EMPTY_SEARCH_RANGES,
   showWhitespace,
   fontSize,
   allowTextSelection = false,
@@ -67,7 +66,7 @@ const DiffRow = memo(({
   onBaseLineNumberClick,
   onMineLineNumberClick,
 }: DiffRowProps) => {
-  const content = line.base ?? line.mine ?? '';
+  const content = line.type === 'add' ? (line.mine ?? '') : (line.base ?? line.mine ?? '');
   const tokens = useMemo(() => syntaxTokens ?? tokenize(content), [content, syntaxTokens]);
   const isContentWidth = widthMode === 'content';
   const gutterWidth = LN_W * 2;

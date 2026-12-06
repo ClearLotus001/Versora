@@ -65,14 +65,14 @@ export function buildDiffSelectionSurfaces(
         color-mix(in srgb, ${cssVar('bg0')} 94%, ${cssVar('searchHl')} 6%) 100%)`
     : rangeSelectionSurface;
   const gutterBackground = options.isActiveSearch
-    ? 'transparent'
+    ? `color-mix(in srgb, ${cssVar('lnBg')} 86%, ${cssVar('searchHl')} 14%)`
     : hasSelectedGutter
       ? `linear-gradient(180deg,
           color-mix(in srgb, ${selectionAccent} 26%, ${cssVar('lnBg')} 74%) 0%,
           color-mix(in srgb, ${selectionAccent} 16%, ${cssVar('bg0')} 84%) 100%)`
       : cssVar('lnBg');
   const gutterShadow = options.isActiveSearch
-    ? 'none'
+    ? `inset -1px 0 0 color-mix(in srgb, ${cssVar('searchHl')} 28%, transparent)`
     : hasSelectedGutter
       ? `inset -1px 0 0 color-mix(in srgb, ${selectionAccent} 18%, transparent),
          8px 0 18px -14px color-mix(in srgb, ${selectionAccent} 30%, transparent)`

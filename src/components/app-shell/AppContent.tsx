@@ -1,6 +1,7 @@
 import { Suspense, useEffect, lazy, type ReactNode } from 'react';
 
 import type {
+  BinaryDiffDescriptor,
   LayoutMode,
   TextLayoutSnapshot,
   WorkbookCompareLayoutSnapshot,
@@ -31,6 +32,7 @@ import WorkbookContextMenu from '@/components/workbook/WorkbookContextMenu';
 
 const UnifiedPanel = lazy(() => import('@/components/diff/UnifiedPanel'));
 const SplitPanel = lazy(() => import('@/components/diff/SplitPanel'));
+const BinaryDiffView = lazy(() => import('@/components/diff/BinaryDiffView'));
 const WorkbookPanel = lazy(() => import('@/components/workbook/WorkbookPanel'));
 
 type AppPanelProps = UnifiedPanelProps;
@@ -53,12 +55,14 @@ interface AppContentHome {
 
 interface AppContentSurface {
   isWorkbookMode: boolean;
+  binaryDiff?: BinaryDiffDescriptor | null;
   layout: LayoutMode;
   panelProps: AppPanelProps;
   baseRoleTitle: string;
   mineRoleTitle: string;
   baseVersionLabel: string;
   mineVersionLabel: string;
+  fileName?: string;
 }
 
 interface AppContentTextSurface {
@@ -196,8 +200,8 @@ export default function AppContent({
   } = lifecycle;
   const { onPickWorkingCopyFile, onOpenLocalFileCompare, onOpenSvnConfig } = home;
   const {
-    isWorkbookMode, layout, panelProps,
-    baseRoleTitle, mineRoleTitle, baseVersionLabel, mineVersionLabel,
+    isWorkbookMode, binaryDiff = null, layout, panelProps,
+    baseRoleTitle, mineRoleTitle, baseVersionLabel, mineVersionLabel, fileName = '',
   } = surface;
   const {
     textLayoutSnapshots, onTextLayoutSnapshotChange,
@@ -305,7 +309,21 @@ export default function AppContent({
     <div
       data-testid="comparison-content"
       className={`${isWorkbookMode ? '' : 'comparison-content-enter '}relative flex-1 flex overflow-hidden min-h-0 min-w-0`}>
-      {!isWorkbookMode && layout === 'unified' && (
+      {!isWorkbookMode && binaryDiff && (
+        renderLazyPanel(
+          <BinaryDiffView
+            binaryDiff={binaryDiff}
+            baseTitle={baseRoleTitle}
+            mineTitle={mineRoleTitle}
+            baseVersionLabel={baseVersionLabel}
+            mineVersionLabel={mineVersionLabel}
+            fileName={fileName}
+          />,
+          loadingLabel,
+          !isLoadingDiff ? onInitialVisualReady : undefined,
+        )
+      )}
+      {!isWorkbookMode && !binaryDiff && layout === 'unified' && (
         renderLazyPanel(
           <UnifiedPanel
             {...panelProps}
@@ -318,7 +336,7 @@ export default function AppContent({
           !isLoadingDiff ? onInitialVisualReady : undefined,
         )
       )}
-      {!isWorkbookMode && layout === 'split-h' && (
+      {!isWorkbookMode && !binaryDiff && layout === 'split-h' && (
         renderLazyPanel(
           <SplitPanel
             {...panelProps}
@@ -332,7 +350,7 @@ export default function AppContent({
           !isLoadingDiff ? onInitialVisualReady : undefined,
         )
       )}
-      {!isWorkbookMode && layout === 'split-v' && (
+      {!isWorkbookMode && !binaryDiff && layout === 'split-v' && (
         renderLazyPanel(
           <SplitPanel
             {...panelProps}

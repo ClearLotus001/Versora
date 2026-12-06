@@ -65,6 +65,10 @@ const ComparisonTabs = memo(({
         aria-label={t('comparisonTabsLabel')}
         aria-orientation="horizontal"
         aria-busy={disabled}
+        onWheel={(event) => {
+          if (Math.abs(event.deltaY) <= Math.abs(event.deltaX) || event.deltaY === 0) return;
+          event.currentTarget.scrollLeft += event.deltaY;
+        }}
         className="flex min-w-0 flex-1 items-center gap-1 overflow-x-auto"
       >
         {tabs.map((tab) => {
@@ -90,6 +94,12 @@ const ComparisonTabs = memo(({
                   data-testid="comparison-tab"
                   data-session-id={tab.id}
                   onClick={() => onSelect(tab.id)}
+                  onAuxClick={(event) => {
+                    if (event.button === 1 && !disabled) {
+                      event.preventDefault();
+                      onClose(tab.id);
+                    }
+                  }}
                   onKeyDown={(event) => handleKeyDown(event, tab.id)}
                   className="inline-flex h-8 max-w-[260px] min-w-0 items-center gap-1.5 rounded-lg px-2.5 font-ui text-[12px] font-semibold cursor-pointer hover:bg-bg-surface-hover disabled:cursor-wait disabled:opacity-50 disabled:hover:bg-transparent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/50"
                 >

@@ -16,7 +16,7 @@ const WorkbookHiddenRowsBar = memo(({ count, onReveal }: WorkbookHiddenRowsBarPr
 
   return (
     <div
-      className="flex items-center flex-wrap justify-start select-none gap-3 px-2.5"
+      className="flex items-center flex-nowrap overflow-hidden justify-start select-none gap-3 px-2.5"
       style={{
         height: ROW_H,
         background: palette.background,

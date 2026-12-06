@@ -13,6 +13,7 @@ import {
 } from './constants.js';
 import { BoundedCommandGate } from './commandGate.js';
 import { streamCommandToFile } from './streamCommandToFile.js';
+import { decodeWindowsProcessOutput } from './textDecoding.js';
 
 const execFileAsync = promisify(execFile);
 
@@ -66,18 +67,14 @@ async function execFileBufferCommand(
     return {
       ok: true,
       stdout: Buffer.isBuffer(result.stdout) ? result.stdout : Buffer.from(result.stdout ?? ''),
-      stderr: Buffer.isBuffer(result.stderr) ? result.stderr.toString('utf-8') : String(result.stderr ?? ''),
+      stderr: decodeWindowsProcessOutput(result.stderr),
     };
   } catch (error) {
     const execError = error as Error & { stdout?: Buffer; stderr?: Buffer | string };
     return {
       ok: false,
       stdout: Buffer.isBuffer(execError.stdout) ? execError.stdout : Buffer.alloc(0),
-      stderr: Buffer.isBuffer(execError.stderr)
-        ? execError.stderr.toString('utf-8')
-        : typeof execError.stderr === 'string'
-        ? execError.stderr
-        : execError.message,
+      stderr: decodeWindowsProcessOutput(execError.stderr) || execError.message,
     };
   }
 }

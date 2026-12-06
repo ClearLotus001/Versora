@@ -177,13 +177,38 @@ const SearchResultsPopover = memo(({
   });
   const [isDragging, setIsDragging] = useState(false);
   const [scrollTop, setScrollTop] = useState(0);
+  const [viewportHeight, setViewportHeight] = useState(SEARCH_RESULTS_VIEWPORT_H);
   const highlightPattern = useMemo(
     () => buildHighlightPattern(query, isRegex, isCaseSensitive),
     [isCaseSensitive, isRegex, query],
   );
+  useEffect(() => {
+    const scrollElement = scrollRef.current;
+    if (!scrollElement || resultCount === 0) return;
+    const syncHeight = () => {
+      const nextHeight = scrollElement.clientHeight;
+      if (nextHeight > 0) {
+        setViewportHeight((prev) => (prev === nextHeight ? prev : nextHeight));
+      }
+    };
+    syncHeight();
+    if (typeof ResizeObserver === 'undefined') return;
+    const observer = new ResizeObserver(syncHeight);
+    observer.observe(scrollElement);
+    return () => observer.disconnect();
+  }, [resultCount]);
+  useEffect(() => {
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key !== 'Escape') return;
+      event.stopPropagation();
+      onClose();
+    };
+    window.addEventListener('keydown', handleKeyDown, true);
+    return () => window.removeEventListener('keydown', handleKeyDown, true);
+  }, [onClose]);
   const visibleWindow = useMemo(
-    () => getVirtualizedSearchResultsWindow(resultCount, scrollTop, SEARCH_RESULTS_VIEWPORT_H),
-    [resultCount, scrollTop],
+    () => getVirtualizedSearchResultsWindow(resultCount, scrollTop, viewportHeight),
+    [resultCount, scrollTop, viewportHeight],
   );
   const visibleItems = useMemo(() => {
     const items: Array<{ index: number; item: SearchResultItem }> = [];

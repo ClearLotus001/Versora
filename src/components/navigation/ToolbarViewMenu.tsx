@@ -74,6 +74,102 @@ interface ToolbarViewMenuProps {
   anchorStyle?: CSSProperties | undefined;
 }
 
+interface ViewMenuToggleRowProps {
+  checked: boolean;
+  label: string;
+  onClick: () => void;
+  tooltip: string;
+  testId?: string | undefined;
+  menuRef: React.RefObject<HTMLDivElement | null>;
+  anchorStyle: CSSProperties;
+  interactiveStyle: CSSProperties;
+}
+
+const ViewMenuToggleRow = memo(({
+  checked,
+  label,
+  onClick,
+  tooltip,
+  testId,
+  menuRef,
+  anchorStyle,
+  interactiveStyle,
+}: ViewMenuToggleRowProps) => (
+  <Tooltip content={tooltip} placement="left" anchorStyle={anchorStyle} sideBoundaryRef={menuRef}>
+    <button
+      type="button"
+      role="menuitemcheckbox"
+      aria-checked={checked}
+      data-testid={testId}
+      onClick={onClick}
+      className={`
+        toolbar-view-menu__item
+        w-full h-10 px-3 border font-ui text-[13px] font-semibold leading-[1.4]
+        grid grid-cols-[minmax(0,1fr)_auto] items-center gap-2.5 cursor-pointer text-left
+        transition-all duration-150 hover:-translate-y-px active:translate-y-0
+        ${checked ? 'text-accent' : 'text-text-title'}
+      `}
+      style={createMenuButtonStyle(checked, interactiveStyle)}>
+      <span className="min-w-0 whitespace-nowrap leading-[1.4] overflow-visible">{label}</span>
+      <span
+        aria-hidden="true"
+        className="toolbar-view-menu__switch relative w-[34px] h-[18px] shrink-0 transition-all duration-150"
+        style={createSwitchTrackStyle(checked)}>
+        <span
+          className="toolbar-view-menu__switch-knob absolute left-[2px] top-[2px] size-[14px] transition-transform duration-150 ease-out"
+          style={createSwitchKnobStyle(checked)}
+        />
+      </span>
+    </button>
+  </Tooltip>
+));
+
+interface ViewMenuCompareModeButtonProps {
+  active: boolean;
+  label: string;
+  onClick: () => void;
+  tooltip: string;
+  testId?: string | undefined;
+  menuRef: React.RefObject<HTMLDivElement | null>;
+  anchorStyle: CSSProperties;
+  interactiveStyle: CSSProperties;
+}
+
+const ViewMenuCompareModeButton = memo(({
+  active,
+  label,
+  onClick,
+  tooltip,
+  testId,
+  menuRef,
+  anchorStyle,
+  interactiveStyle,
+}: ViewMenuCompareModeButtonProps) => (
+  <Tooltip content={tooltip} placement="left" anchorStyle={anchorStyle} sideBoundaryRef={menuRef}>
+    <button
+      type="button"
+      role="menuitemradio"
+      aria-checked={active}
+      data-testid={testId}
+      onClick={onClick}
+      className={`
+        toolbar-view-menu__item
+        w-full h-10 px-3 border font-ui text-[13px] font-bold
+        inline-flex items-center justify-center gap-2 cursor-pointer text-center
+        transition-all duration-150 hover:-translate-y-px active:translate-y-0
+        ${active ? 'text-accent' : 'text-text-title'}
+      `}
+      style={createMenuButtonStyle(active, interactiveStyle)}>
+      <span
+        aria-hidden="true"
+        className="size-[6px] shrink-0 transition-opacity duration-150"
+        style={{ borderRadius: 999, background: active ? cssVar('acc') : 'var(--text-secondary)', opacity: active ? 1 : 0.35 }}
+      />
+      <span className="min-w-0 truncate">{label}</span>
+    </button>
+  </Tooltip>
+));
+
 const ToolbarViewMenu = memo(({
   collapseCtx, setCollapseCtx,
   showOnlyDifferences, setShowOnlyDifferences,
@@ -110,15 +206,19 @@ const ToolbarViewMenu = memo(({
       if (menuRef.current?.contains(target ?? null)) return;
       setOpen(false);
     };
-    const handleKeyDown = (event: KeyboardEvent) => { if (event.key === 'Escape') setOpen(false); };
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key !== 'Escape') return;
+      event.stopPropagation();
+      setOpen(false);
+    };
     const handleLayout = () => updateAnchorRect();
     window.addEventListener('mousedown', handlePointerDown);
-    window.addEventListener('keydown', handleKeyDown);
+    window.addEventListener('keydown', handleKeyDown, true);
     window.addEventListener('resize', handleLayout);
     window.addEventListener('scroll', handleLayout, true);
     return () => {
       window.removeEventListener('mousedown', handlePointerDown);
-      window.removeEventListener('keydown', handleKeyDown);
+      window.removeEventListener('keydown', handleKeyDown, true);
       window.removeEventListener('resize', handleLayout);
       window.removeEventListener('scroll', handleLayout, true);
     };
@@ -136,70 +236,6 @@ const ToolbarViewMenu = memo(({
     return count;
   }, [botEnabled, collapseCtx, fontSize, isWorkbookMode, showHiddenColumns, showOnlyDifferences, showWhitespace, workbookCompareMode]);
 
-  const ToggleRow = ({
-    checked, label, onClick, tooltip, testId,
-  }: {
-    checked: boolean; label: string; onClick: () => void; tooltip: string; testId?: string;
-  }) => (
-    <Tooltip content={tooltip} placement="left" anchorStyle={menuTooltipAnchorStyle} sideBoundaryRef={menuRef}>
-      <button
-        type="button"
-        role="menuitemcheckbox"
-        aria-checked={checked}
-        data-testid={testId}
-        onClick={onClick}
-        className={`
-          toolbar-view-menu__item
-          w-full h-10 px-3 border font-ui text-[13px] font-semibold leading-[1.4]
-          grid grid-cols-[minmax(0,1fr)_auto] items-center gap-2.5 cursor-pointer text-left
-          transition-all duration-150 hover:-translate-y-px active:translate-y-0
-          ${checked ? 'text-accent' : 'text-text-title'}
-        `}
-        style={createMenuButtonStyle(checked, interactiveStyle)}>
-        <span className="min-w-0 whitespace-nowrap leading-[1.4] overflow-visible">{label}</span>
-        <span
-          aria-hidden="true"
-          className="toolbar-view-menu__switch relative w-[34px] h-[18px] shrink-0 transition-all duration-150"
-          style={createSwitchTrackStyle(checked)}>
-          <span
-            className="toolbar-view-menu__switch-knob absolute left-[2px] top-[2px] size-[14px] transition-transform duration-150 ease-out"
-            style={createSwitchKnobStyle(checked)}
-          />
-        </span>
-      </button>
-    </Tooltip>
-  );
-
-  const CompareModeButton = ({
-    active, label, onClick, tooltip, testId,
-  }: {
-    active: boolean; label: string; onClick: () => void; tooltip: string; testId?: string;
-  }) => (
-    <Tooltip content={tooltip} placement="left" anchorStyle={menuTooltipAnchorStyle} sideBoundaryRef={menuRef}>
-      <button
-        type="button"
-        role="menuitemradio"
-        aria-checked={active}
-        data-testid={testId}
-        onClick={onClick}
-        className={`
-          toolbar-view-menu__item
-          w-full h-10 px-3 border font-ui text-[13px] font-bold
-          inline-flex items-center justify-center gap-2 cursor-pointer text-center
-          transition-all duration-150 hover:-translate-y-px active:translate-y-0
-          ${active ? 'text-accent' : 'text-text-title'}
-        `}
-        style={createMenuButtonStyle(active, interactiveStyle)}>
-        <span
-          aria-hidden="true"
-          className="size-[6px] shrink-0 transition-opacity duration-150"
-          style={{ borderRadius: 999, background: active ? cssVar('acc') : 'var(--text-secondary)', opacity: active ? 1 : 0.35 }}
-        />
-        <span className="min-w-0 truncate">{label}</span>
-      </button>
-    </Tooltip>
-  );
-
   const menuLayout = useMemo(() => {
     if (!anchorRect || typeof window === 'undefined') return null;
     const left = Math.min(
@@ -214,7 +250,7 @@ const ToolbarViewMenu = memo(({
       <div
         ref={menuRef}
         role="menu"
-        className="toolbar-view-menu motion-floating-panel fixed p-2.5 rounded-[18px] border border-border-default bg-bg-surface-solid grid gap-2 z-[220] glass"
+        className="toolbar-view-menu motion-floating-panel fixed p-2.5 rounded-[18px] border border-border-default bg-bg-surface-solid grid gap-2 z-[220] glass max-h-[calc(100vh-24px)] overflow-x-hidden overflow-y-auto"
         style={{
           top: menuLayout.top,
           left: menuLayout.left,
@@ -224,19 +260,22 @@ const ToolbarViewMenu = memo(({
         }}>
         <div className="grid gap-1.5">
           <div className={SECTION_TITLE_CLASS}>{t('toolbarSectionDisplay')}</div>
-          <ToggleRow checked={collapseCtx} onClick={() => setCollapseCtx((v) => !v)} label={collapseCtx ? t('toolbarExpandAllLabel') : t('toolbarCollapseLabel')} tooltip={t('toolbarCollapseTitle')} />
+          <ViewMenuToggleRow checked={collapseCtx} onClick={() => setCollapseCtx((v) => !v)} label={collapseCtx ? t('toolbarExpandAllLabel') : t('toolbarCollapseLabel')} tooltip={t('toolbarCollapseTitle')} menuRef={menuRef} anchorStyle={menuTooltipAnchorStyle} interactiveStyle={interactiveStyle} />
           {isWorkbookMode && (
-            <ToggleRow
+            <ViewMenuToggleRow
               checked={showOnlyDifferences}
               onClick={() => setShowOnlyDifferences((value) => !value)}
               label={t('toolbarDiffOnlyLabel')}
               tooltip={t('toolbarDiffOnlyTitle')}
+              menuRef={menuRef}
+              anchorStyle={menuTooltipAnchorStyle}
+              interactiveStyle={interactiveStyle}
             />
           )}
-          <ToggleRow checked={showWhitespace} onClick={() => setShowWhitespace((v) => !v)} label={t('toolbarWhitespaceLabel')} tooltip={t('toolbarWhitespaceTitle')} />
-          <ToggleRow checked={botEnabled} onClick={() => setBotEnabled((value) => !value)} label={t('toolbarBotLabel')} tooltip={t('toolbarBotTitle')} testId="toolbar-bot-toggle" />
+          <ViewMenuToggleRow checked={showWhitespace} onClick={() => setShowWhitespace((v) => !v)} label={t('toolbarWhitespaceLabel')} tooltip={t('toolbarWhitespaceTitle')} menuRef={menuRef} anchorStyle={menuTooltipAnchorStyle} interactiveStyle={interactiveStyle} />
+          <ViewMenuToggleRow checked={botEnabled} onClick={() => setBotEnabled((value) => !value)} label={t('toolbarBotLabel')} tooltip={t('toolbarBotTitle')} testId="toolbar-bot-toggle" menuRef={menuRef} anchorStyle={menuTooltipAnchorStyle} interactiveStyle={interactiveStyle} />
           {isWorkbookMode && (
-            <ToggleRow checked={showHiddenColumns} onClick={() => setShowHiddenColumns((v) => !v)} label={t('toolbarHiddenColumnsLabel')} tooltip={t('toolbarHiddenColumnsTitle')} />
+            <ViewMenuToggleRow checked={showHiddenColumns} onClick={() => setShowHiddenColumns((v) => !v)} label={t('toolbarHiddenColumnsLabel')} tooltip={t('toolbarHiddenColumnsTitle')} menuRef={menuRef} anchorStyle={menuTooltipAnchorStyle} interactiveStyle={interactiveStyle} />
           )}
         </div>
 
@@ -246,19 +285,25 @@ const ToolbarViewMenu = memo(({
             <div className="grid gap-1.5">
               <div className={SECTION_TITLE_CLASS}>{t('toolbarSectionCompare')}</div>
               <div className="grid grid-cols-2 gap-2">
-                <CompareModeButton
+                <ViewMenuCompareModeButton
                   active={workbookCompareMode === 'content'}
                   label={t('toolbarCompareModeContent')}
                   onClick={() => setWorkbookCompareMode('content')}
                   tooltip={t('toolbarCompareModeContentTitle')}
                   testId="toolbar-compare-content"
+                  menuRef={menuRef}
+                  anchorStyle={menuTooltipAnchorStyle}
+                  interactiveStyle={interactiveStyle}
                 />
-                <CompareModeButton
+                <ViewMenuCompareModeButton
                   active={workbookCompareMode === 'strict'}
                   label={t('toolbarCompareModeStrict')}
                   onClick={() => setWorkbookCompareMode('strict')}
                   tooltip={t('toolbarCompareModeStrictTitle')}
                   testId="toolbar-compare-strict"
+                  menuRef={menuRef}
+                  anchorStyle={menuTooltipAnchorStyle}
+                  interactiveStyle={interactiveStyle}
                 />
               </div>
             </div>

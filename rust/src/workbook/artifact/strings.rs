@@ -218,7 +218,7 @@ impl DiskStrings {
                     break;
                 };
                 if let Some(old) = self.cache.remove(&oldest) {
-                    self.cache_bytes -= old.capacity();
+                    self.cache_bytes = self.cache_bytes.saturating_sub(old.len());
                 }
             }
             self.cache_bytes += cost;

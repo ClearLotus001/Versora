@@ -15,18 +15,20 @@ function normalizeBudget(value: number | undefined, maximum: number): number {
     : maximum;
 }
 
-function replaceOps(a: string, b: string): DiffOp[] {
+function replaceOps(a: readonly string[], b: readonly string[]): DiffOp[] {
+  const baseText = a.join('');
+  const mineText = b.join('');
   return [
-    ...(a ? [{ type: 'delete' as const, text: a }] : []),
-    ...(b ? [{ type: 'insert' as const, text: b }] : []),
+    ...(baseText ? [{ type: 'delete' as const, text: baseText }] : []),
+    ...(mineText ? [{ type: 'insert' as const, text: mineText }] : []),
   ];
 }
 
-function myersOps(a: string, b: string, options: CharDiffOptions): DiffOp[] {
+function myersOps(a: readonly string[], b: readonly string[], options: CharDiffOptions): DiffOp[] {
   const n = a.length, m = b.length;
   if (n === 0 && m === 0) return [];
-  if (n === 0) return [{ type: 'insert', text: b }];
-  if (m === 0) return [{ type: 'delete', text: a }];
+  if (n === 0) return [{ type: 'insert', text: b.join('') }];
+  if (m === 0) return [{ type: 'delete', text: a.join('') }];
   const max = Math.min(n + m, normalizeBudget(options.maxEditDistance, MAX_EDIT_DISTANCE));
   const maxWork = normalizeBudget(options.maxWork, MAX_DIFF_WORK);
   if (Math.abs(n - m) > max || maxWork === 0) return replaceOps(a, b);
@@ -55,7 +57,7 @@ function myersOps(a: string, b: string, options: CharDiffOptions): DiffOp[] {
   return replaceOps(a, b);
 }
 
-function backtrack(trace: Int32Array[], a: string, b: string, offset: number, d: number): DiffOp[] {
+function backtrack(trace: Int32Array[], a: readonly string[], b: readonly string[], offset: number, d: number): DiffOp[] {
   const ops: DiffOp[] = [];
   let x = a.length, y = b.length;
   for (let dd = d; dd > 0; dd -= 1) {
@@ -74,7 +76,9 @@ function backtrack(trace: Int32Array[], a: string, b: string, offset: number, d:
   return ops.reverse();
 }
 
-function boundedDiffOps(a: string, b: string, options: CharDiffOptions): DiffOp[] {
+function boundedDiffOps(baseText: string, mineText: string, options: CharDiffOptions): DiffOp[] {
+  const a = Array.from(baseText);
+  const b = Array.from(mineText);
   let prefixLength = 0;
   const sharedLength = Math.min(a.length, b.length);
   while (prefixLength < sharedLength && a[prefixLength] === b[prefixLength]) prefixLength += 1;
@@ -85,13 +89,13 @@ function boundedDiffOps(a: string, b: string, options: CharDiffOptions): DiffOp[
   ) suffixLength += 1;
 
   return [
-    ...(prefixLength ? [{ type: 'equal' as const, text: a.slice(0, prefixLength) }] : []),
+    ...(prefixLength ? [{ type: 'equal' as const, text: a.slice(0, prefixLength).join('') }] : []),
     ...myersOps(
       a.slice(prefixLength, a.length - suffixLength),
       b.slice(prefixLength, b.length - suffixLength),
       options,
     ),
-    ...(suffixLength ? [{ type: 'equal' as const, text: a.slice(a.length - suffixLength) }] : []),
+    ...(suffixLength ? [{ type: 'equal' as const, text: a.slice(a.length - suffixLength).join('') }] : []),
   ];
 }
 

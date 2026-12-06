@@ -59,7 +59,7 @@ export default function useAppSearchModel({
     () => compileSearchPattern(searchQ, { isRegex: searchRx, isCaseSensitive: searchCs }),
     [searchCs, searchQ, searchRx],
   );
-  const hasQuery = searchQ.trim().length > 0;
+  const hasQuery = searchQ.length > 0;
   const projection = useMemo(() => ({
     lines: hasQuery && !artifactProvider ? diffLines.map(getSearchableLineContent) : [],
     lineStartOffsets: null,
@@ -82,16 +82,18 @@ export default function useAppSearchModel({
     const timeoutId = window.setTimeout(() => {
       if (sequence !== sequenceRef.current) return;
       setIsSearching(true);
+      const targetSheet = searchWorkbookScope === 'sheet' && activeWorkbookSheetName
+        ? artifactProvider?.descriptor.sheets.find((sheet) => sheet.name === activeWorkbookSheetName) ?? null
+        : null;
       const searchTask = artifactProvider ? artifactProvider.search({
         artifactId: artifactProvider.descriptor.artifactId, compareMode: artifactProvider.descriptor.compareMode,
         requestId, query: searchQ, isRegex: searchRx, isCaseSensitive: searchCs,
-        ...(searchWorkbookScope === 'sheet' && activeWorkbookSheetName
-          ? { sheetId: artifactProvider.descriptor.sheets.find((sheet) => sheet.name === activeWorkbookSheetName)!.id } : {}),
+        ...(targetSheet ? { sheetId: targetSheet.id } : {}),
         ...(workbookVisibilityModel.policy.mode === 'differences-only'
           ? { visibleRowIndexes: Uint32Array.from([...workbookVisibilityModel.visibleLineIndexesBySheet.values()].flatMap((rows) => [...rows])) } : {}),
       }).then((result) => ({ matches: result.matches.map((match): SearchMatch => ({
         lineIdx: match.rowIndex, start: match.start, end: match.end, snippet: match.snippet,
-        workbookTarget: { sheetName: artifactProvider.descriptor.sheets.find((sheet) => sheet.id === match.sheetId)!.name,
+        workbookTarget: { sheetName: artifactProvider.descriptor.sheets.find((sheet) => sheet.id === match.sheetId)?.name ?? null,
           side: match.side, rowNumber: match.rowNumber, colIndex: match.column },
       })), truncated: result.truncated, totalCount: result.totalCount })) : computeSearchMatchesAsync(projection.lines, {
         query: searchQ,
@@ -102,7 +104,7 @@ export default function useAppSearchModel({
         if (sequence !== sequenceRef.current) return;
         setIsSearching(false);
         const matches = result.matches;
-        setMatchCount(artifactProvider && 'totalCount' in result ? result.totalCount as number : matches.length);
+        setMatchCount('totalCount' in result && typeof result.totalCount === 'number' ? result.totalCount : matches.length);
         setResultsTruncated(result.truncated);
         setAllMatches(matches);
         setResolvedInput({ projection, query: searchQ, regex: searchRx, caseSensitive: searchCs });

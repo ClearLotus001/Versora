@@ -1,7 +1,8 @@
 import type { FilePayload } from './types.js';
 
 export function estimatePayloadMemoryBytes(payload: FilePayload): number {
-  return payload.content ? Buffer.byteLength(payload.content, 'utf-8') : 0;
+  return (payload.content ? Buffer.byteLength(payload.content, 'utf-8') : 0)
+    + (payload.rawHeadBytes?.byteLength ?? 0);
 }
 
 function trimCacheByBudget<T extends { memoryBytes: number }>(

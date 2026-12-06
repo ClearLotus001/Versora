@@ -10,7 +10,7 @@ use std::io::Read;
 
 use log::debug;
 
-use encoding_rs::{Encoding, UTF_16LE, UTF_8};
+use encoding_rs::{Encoding, UTF_16LE};
 
 use crate::utils::*;
 
@@ -428,10 +428,10 @@ impl XlsEncoding {
 
     fn high_byte(&self, high_byte: Option<bool>) -> Option<bool> {
         high_byte.or_else(|| {
-            if self.encoding == UTF_8 || self.encoding.is_single_byte() {
-                None
+            if self.encoding == UTF_16LE {
+                Some(true)
             } else {
-                Some(false)
+                None
             }
         })
     }
@@ -443,32 +443,38 @@ impl XlsEncoding {
         s: &mut String,
         high_byte: Option<bool>,
     ) -> (usize, usize) {
-        let (l, ub, bytes) = match self.high_byte(high_byte) {
-            None => {
-                let l = min(stream.len(), len);
-                (l, l, Cow::Borrowed(&stream[..l]))
-            }
-            Some(false) => {
-                let l = min(stream.len(), len);
-
-                // add 0x00 high bytes to unicodes
-                let mut bytes = vec![0; l * 2];
-                for (i, sce) in stream.iter().take(l).enumerate() {
-                    bytes[2 * i] = *sce;
+        let resolved_high_byte = self.high_byte(high_byte);
+        let (l, ub, bytes, encoding): (usize, usize, Cow<'_, [u8]>, &'static Encoding) =
+            match resolved_high_byte {
+                None => {
+                    let l = min(stream.len(), len);
+                    (l, l, Cow::Borrowed(&stream[..l]), self.encoding)
                 }
-                (l, l, Cow::Owned(bytes))
-            }
-            Some(true) => {
-                let l = min(stream.len() / 2, len);
-                (l, 2 * l, Cow::Borrowed(&stream[..2 * l]))
-            }
-        };
+                Some(false) => {
+                    let l = min(stream.len(), len);
 
-        s.push_str(&self.encoding.decode(&bytes).0);
+                    // BIFF8 compressed Unicode expands each Latin-1 byte to UTF-16LE.
+                    let mut bytes = vec![0; l * 2];
+                    for (i, sce) in stream.iter().take(l).enumerate() {
+                        bytes[2 * i] = *sce;
+                    }
+                    (l, l, Cow::Owned(bytes), UTF_16LE)
+                }
+                Some(true) => {
+                    let l = min(stream.len() / 2, len);
+                    (l, 2 * l, Cow::Borrowed(&stream[..2 * l]), UTF_16LE)
+                }
+            };
+
+        let (decoded, _) = encoding.decode_without_bom_handling(&bytes);
+        s.push_str(&decoded);
         (l, ub)
     }
 
     pub fn decode_all(&self, stream: &[u8]) -> String {
-        self.encoding.decode(stream).0.into_owned()
+        self.encoding
+            .decode_without_bom_handling(stream)
+            .0
+            .into_owned()
     }
 }

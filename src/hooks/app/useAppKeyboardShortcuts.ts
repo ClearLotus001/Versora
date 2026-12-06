@@ -6,6 +6,7 @@ import { useAppStore } from '@/store/appStore';
 
 interface UseAppKeyboardShortcutsArgs {
   dialogs: DialogController;
+  hasLoadedDiff?: boolean;
   isWorkbookMode: boolean;
   hunkNavigationEnabled: boolean;
   selectedCell: WorkbookSelectedCell | null;
@@ -26,7 +27,7 @@ interface AppShortcutKeyLike {
 
 export function shouldSuppressAppShortcutForModal(event: AppShortcutKeyLike): boolean {
   if (event.key === 'F1' || event.key === 'F3' || event.key === 'F7') return true;
-  if ((event.ctrlKey || event.metaKey) && ['f', 'g', '[', ']', '\\'].includes(event.key)) return true;
+  if ((event.ctrlKey || event.metaKey) && ['f', 'g', '[', ']', '\\'].includes(event.key.toLowerCase())) return true;
   return Boolean(
     event.altKey
     && (event.code === 'BracketLeft' || event.code === 'BracketRight'),
@@ -43,6 +44,7 @@ function isEditableTarget(target: EventTarget | null) {
 
 export default function useAppKeyboardShortcuts({
   dialogs,
+  hasLoadedDiff = true,
   isWorkbookMode,
   hunkNavigationEnabled,
   selectedCell,
@@ -140,19 +142,20 @@ export default function useAppKeyboardShortcuts({
       }
       if (e.key === 'F7') {
         e.preventDefault();
-        if (hunkNavigationEnabled) {
+        if (hasLoadedDiff && hunkNavigationEnabled) {
           startTransition(() => handleNavigationStep(e.shiftKey ? -1 : 1));
         }
         return;
       }
-      if (e.key === 'f' && (e.ctrlKey || e.metaKey)) {
+      const lowerKey = e.key.toLowerCase();
+      if (lowerKey === 'f' && (e.ctrlKey || e.metaKey)) {
         e.preventDefault();
-        dialogActions.toggle('search');
+        if (hasLoadedDiff) dialogActions.toggle('search');
         return;
       }
-      if (e.key === 'g' && (e.ctrlKey || e.metaKey)) {
+      if (lowerKey === 'g' && (e.ctrlKey || e.metaKey)) {
         e.preventDefault();
-        if (canGotoLine) dialogActions.toggle('goto');
+        if (hasLoadedDiff && canGotoLine) dialogActions.toggle('goto');
         return;
       }
       if (e.key === 'F1') {
@@ -165,15 +168,15 @@ export default function useAppKeyboardShortcuts({
         handleSearchNav(e.shiftKey ? -1 : 1);
         return;
       }
-      if (e.ctrlKey && e.key === ']') {
+      if ((e.ctrlKey || e.metaKey) && e.key === ']') {
         e.preventDefault();
         setFontSize((s) => Math.min(20, s + 1));
       }
-      if (e.ctrlKey && e.key === '[') {
+      if ((e.ctrlKey || e.metaKey) && e.key === '[') {
         e.preventDefault();
         setFontSize((s) => Math.max(10, s - 1));
       }
-      if (e.ctrlKey && e.key === '\\') {
+      if ((e.ctrlKey || e.metaKey) && e.key === '\\') {
         e.preventDefault();
         setShowWhitespace((v) => !v);
       }
@@ -188,6 +191,7 @@ export default function useAppKeyboardShortcuts({
     handleSearchPreviewNav,
     handleSearchNav,
     hasBlockingModal,
+    hasLoadedDiff,
     hunkNavigationEnabled,
     isWorkbookMode,
     selectedCell,

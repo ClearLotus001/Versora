@@ -143,7 +143,11 @@ export function computeTooltipLayout(
     Math.max(anchorCenter - (bubbleWidth / 2), VIEWPORT_PADDING),
     Math.max(VIEWPORT_PADDING, viewportWidth - bubbleWidth - VIEWPORT_PADDING),
   );
-  const top = actualPlacement === 'top' ? rect.top - TOOLTIP_GAP - bubbleHeight : rect.bottom + TOOLTIP_GAP;
+  const rawTop = actualPlacement === 'top' ? rect.top - TOOLTIP_GAP - bubbleHeight : rect.bottom + TOOLTIP_GAP;
+  const top = Math.min(
+    Math.max(rawTop, VIEWPORT_PADDING),
+    Math.max(VIEWPORT_PADDING, viewportHeight - bubbleHeight - VIEWPORT_PADDING),
+  );
   const arrowOffset = Math.min(
     Math.max(anchorCenter - clampedLeft, ARROW_SAFE_PADDING),
     Math.max(ARROW_SAFE_PADDING, bubbleWidth - ARROW_SAFE_PADDING),
@@ -178,11 +182,18 @@ const Tooltip = memo(({
     const handleViewportChange = () => {
       setOpen(false);
     };
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        setOpen(false);
+      }
+    };
     window.addEventListener('resize', handleViewportChange);
     window.addEventListener('scroll', handleViewportChange, true);
+    window.addEventListener('keydown', handleKeyDown);
     return () => {
       window.removeEventListener('resize', handleViewportChange);
       window.removeEventListener('scroll', handleViewportChange, true);
+      window.removeEventListener('keydown', handleKeyDown);
     };
   }, [open, updateRect]);
 
@@ -245,6 +256,17 @@ const Tooltip = memo(({
     )
   ) : null;
 
+  const handleFocusCapture = (event: React.FocusEvent<HTMLSpanElement>) => {
+    const target = event.target instanceof Element ? event.target : null;
+    try {
+      if (target?.matches(':focus-visible')) {
+        setOpen(true);
+      }
+    } catch {
+      // Ignore selectors unsupported in test environments.
+    }
+  };
+
   return (
     <>
       <span
@@ -252,7 +274,7 @@ const Tooltip = memo(({
         aria-describedby={open ? id : undefined}
         onMouseEnter={() => setOpen(true)}
         onMouseLeave={() => setOpen(false)}
-        onFocus={() => setOpen(true)}
+        onFocus={handleFocusCapture}
         onBlur={() => setOpen(false)}
         className="inline-flex shrink-0"
         style={anchorStyle}>

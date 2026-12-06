@@ -189,3 +189,4 @@ export interface DiffMeta {
 }
 
 export type DiffSourceNoticeCode = 'unversioned-working-copy';
+export type { BinaryDiffDescriptor, BinaryFileSummary, DetectedTextEncoding, TextEncodingInfo } from '../../shared/fileContentMeta';

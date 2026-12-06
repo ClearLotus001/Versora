@@ -92,7 +92,11 @@ export function scanMatchesInSearchableLines(
             workbookTarget: null,
           });
         }
-        if (match[0].length === 0) pattern.lastIndex += 1;
+        if (match[0].length === 0) {
+          const code = searchableContent.charCodeAt(pattern.lastIndex);
+          const next = searchableContent.charCodeAt(pattern.lastIndex + 1);
+          pattern.lastIndex += (code >= 0xD800 && code <= 0xDBFF && next >= 0xDC00 && next <= 0xDFFF) ? 2 : 1;
+        }
       }
     } catch {
       pattern.lastIndex = 0;

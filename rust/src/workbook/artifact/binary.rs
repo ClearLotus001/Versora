@@ -399,13 +399,9 @@ pub(super) fn ingest(
 ) -> io::Result<()> {
     let mut strings = DiskStrings::new(dir, side)?;
     let reader = BufReader::with_capacity(64 * 1024, File::open(path)?);
-    let extension = Path::new(path)
-        .extension()
-        .and_then(|value| value.to_str())
-        .unwrap_or("")
-        .to_ascii_lowercase();
-    match extension.as_str() {
-        "xlsb" => {
+    let format_hint = crate::workbook::sniff_workbook_format(path);
+    match format_hint {
+        Some(crate::workbook::WorkbookFormatHint::Xlsb) => {
             let mut workbook = XlsbStream::new(reader, &mut strings).map_err(binary_error)?;
             strings.seal()?;
             let names = workbook
@@ -429,7 +425,7 @@ pub(super) fn ingest(
                     .insert(name, sheet_metadata(bounds, Vec::new()));
             }
         }
-        "xls" => {
+        Some(crate::workbook::WorkbookFormatHint::Xls) => {
             let mut workbook = XlsStream::new(reader, &mut strings).map_err(binary_error)?;
             strings.seal()?;
             let names = workbook

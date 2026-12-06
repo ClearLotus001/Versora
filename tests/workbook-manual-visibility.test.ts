@@ -151,3 +151,13 @@ test('overlayHiddenWorkbookRowsOnItems preserves collapse boundaries when hidden
   assert.equal(wrongCollapse?.kind, 'collapse');
   assert.equal(wrongCollapse?.count, 13);
 });
+
+test('buildWorkbookHiddenColumnSegments resolves leading, trailing, and multi-column hidden runs in linear pass', () => {
+  const allColumns = [0, 1, 2, 3, 4, 5, 6];
+  const segments = buildWorkbookHiddenColumnSegments(allColumns, [0, 3, 4, 6]);
+  assert.deepEqual(segments, [
+    { startCol: 0, endCol: 0, columns: [0], count: 1, beforeColumn: null, afterColumn: 1 },
+    { startCol: 3, endCol: 4, columns: [3, 4], count: 2, beforeColumn: 2, afterColumn: 5 },
+    { startCol: 6, endCol: 6, columns: [6], count: 1, beforeColumn: 5, afterColumn: null },
+  ]);
+});

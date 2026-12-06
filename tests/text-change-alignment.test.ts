@@ -288,3 +288,21 @@ test('scanMatchesInSearchableLines skips protocol prefixes and preserves source 
     ],
   );
 });
+
+test('alignTextChangeBlock pairs preprocessor #include directives and Python # comments while bounding long lines', () => {
+  const alignedDirectives = alignTextChangeBlock(
+    ['#include <vector>', '# keep legacy config'],
+    ['#include <unordered_map>', '# keep updated config'],
+  );
+  assert.equal(alignedDirectives.length, 2);
+  assert.equal(alignedDirectives[0]?.isReplacement, true);
+  assert.equal(alignedDirectives[1]?.isReplacement, true);
+
+  const longA = `${'a'.repeat(5000)}_alpha_1`;
+  const longB = `${'a'.repeat(5000)}_alpha_2`;
+  const sharedLong = alignSharedTextChangeBlock([longA], [longB]);
+  assert.equal(sharedLong.length >= 1, true);
+  assert.equal(summarizeDiffChanges([makeDeleteLine(longA, 1), makeAddLine(longB, 1)]).chg + summarizeDiffChanges([makeDeleteLine(longA, 1), makeAddLine(longB, 1)]).add + summarizeDiffChanges([makeDeleteLine(longA, 1), makeAddLine(longB, 1)]).del >= 1, true);
+  assert.equal(buildSplitRows([makeDeleteLine('#include <a.h>', 1), makeAddLine('#include <b.h>', 1)])[0]?.isReplacementPair, true);
+  assert.equal(buildReplacementPairIndex([makeDeleteLine('# a', 1), makeAddLine('# b', 1)]).get(0), 1);
+});

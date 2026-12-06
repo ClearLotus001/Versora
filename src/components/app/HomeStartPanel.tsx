@@ -297,6 +297,7 @@ function HomeAmbientCanvas() {
     let meshHeight = 1;
     let resizeTimer: number | null = null;
     let grainPattern: CanvasPattern | null = null;
+    let meshImageData: ImageData | null = null;
 
     const isLightTheme = () => document.documentElement.classList.contains('theme-light');
     const isHighContrastTheme = () => document.documentElement.classList.contains('theme-hc');
@@ -352,7 +353,10 @@ function HomeAmbientCanvas() {
     };
 
     const renderShaderMesh = (time: number, palette: ShaderPalette) => {
-      const image = meshCtx.createImageData(meshWidth, meshHeight);
+      if (!meshImageData || meshImageData.width !== meshWidth || meshImageData.height !== meshHeight) {
+        meshImageData = meshCtx.createImageData(meshWidth, meshHeight);
+      }
+      const image = meshImageData;
       const { data } = image;
       const seconds = time * 0.001;
       const phase = seconds * 0.4;
@@ -550,11 +554,13 @@ function HomeAmbientCanvas() {
 
     const start = () => {
       if (frameRef.current !== null) return;
+      if (document.hidden || isHighContrastTheme()) return;
       if (media.matches) {
         paint(performance.now());
         return;
       }
       frameRef.current = window.setInterval(() => {
+        if (document.hidden || isHighContrastTheme()) return;
         paint(performance.now());
       }, AMBIENT_FRAME_INTERVAL_MS);
     };
@@ -563,6 +569,15 @@ function HomeAmbientCanvas() {
       if (frameRef.current === null) return;
       window.clearInterval(frameRef.current);
       frameRef.current = null;
+    };
+
+    const handleVisibilityChange = () => {
+      if (document.hidden || isHighContrastTheme()) {
+        stop();
+        return;
+      }
+      paint(performance.now());
+      start();
     };
 
     const scheduleResize = () => {
@@ -595,6 +610,7 @@ function HomeAmbientCanvas() {
       start();
     });
     window.addEventListener('resize', scheduleResize);
+    document.addEventListener('visibilitychange', handleVisibilityChange);
     themeObserver.observe(document.documentElement, {
       attributeFilter: ['class'],
       attributes: true,
@@ -603,6 +619,7 @@ function HomeAmbientCanvas() {
 
     return () => {
       window.removeEventListener('resize', scheduleResize);
+      document.removeEventListener('visibilitychange', handleVisibilityChange);
       themeObserver.disconnect();
       media.removeEventListener('change', handleReducedMotionChange);
       stop();
@@ -859,9 +876,9 @@ const HomeStartPanel = memo(({
   }, [error, isElectron]);
 
   return (
-    <div className="home-stage flex-1 w-full min-w-0 min-h-0 flex items-center justify-center p-[34px_24px_44px] overflow-auto">
+    <div className="home-stage flex-1 w-full min-w-0 min-h-0 flex justify-center p-[34px_24px_44px] overflow-auto">
       <HomeAmbientCanvas />
-      <div className="relative z-[1] w-[min(1120px,100%)] grid gap-5">
+      <div className="relative z-[1] my-auto w-[min(1120px,100%)] grid gap-5">
         {error && (
           <div
             className="relative rounded-[8px] p-[14px_16px] border border-diff-remove-border text-diff-remove-text text-[13px] leading-relaxed font-bold"

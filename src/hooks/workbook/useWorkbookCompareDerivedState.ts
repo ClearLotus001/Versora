@@ -411,6 +411,7 @@ export function useWorkbookCompareDerivedState({
     );
     const cacheKey = buildWorkbookCacheSignature([
       activeSheetCacheKey,
+      protectedLineSignature,
       freezeRowNumber,
       collapseCtx,
       showOnlyDifferences,
@@ -453,6 +454,7 @@ export function useWorkbookCompareDerivedState({
     freezeRowNumber,
     hiddenRowNumberSet,
     hiddenRowsSignature,
+    protectedLineSignature,
     sectionRows,
   ]);
 
@@ -463,6 +465,7 @@ export function useWorkbookCompareDerivedState({
     );
     const cacheKey = buildWorkbookCacheSignature([
       activeSheetCacheKey,
+      protectedLineSignature,
       freezeRowNumber,
       collapseCtx,
       showOnlyDifferences,
@@ -494,6 +497,7 @@ export function useWorkbookCompareDerivedState({
     expandedBlocksSignature,
     freezeRowNumber,
     hiddenRowsSignature,
+    protectedLineSignature,
     renderItemsMeasured.value,
     sectionRows,
   ]);
@@ -508,6 +512,7 @@ export function useWorkbookCompareDerivedState({
       );
       const cacheKey = buildWorkbookCacheSignature([
         activeSheetCacheKey,
+        protectedLineSignature,
         freezeRowNumber,
         collapseCtx,
         showOnlyDifferences,
@@ -537,6 +542,7 @@ export function useWorkbookCompareDerivedState({
       hiddenRowsSignature,
       items,
       mode,
+      protectedLineSignature,
       rowHeight,
       sectionRows,
     ],

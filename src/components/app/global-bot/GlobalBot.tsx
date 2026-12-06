@@ -115,13 +115,14 @@ function messageToPlainText(message: GlobalBotMessage): string {
 function syncAiRootLayer(root: HTMLElement): void {
   let highestExternalLayer = AI_LAYER_FLOOR - AI_LAYER_GAP;
 
-  document.body.querySelectorAll<HTMLElement>('*').forEach((element) => {
-    if (element === root || root.contains(element)) return;
+  for (const element of Array.from(document.body.children)) {
+    if (!(element instanceof HTMLElement)) continue;
+    if (element === root || root.contains(element)) continue;
     const style = window.getComputedStyle(element);
-    if (style.position === 'static' || style.zIndex === 'auto') return;
+    if (style.position === 'static' || style.zIndex === 'auto') continue;
     const layer = Number.parseInt(style.zIndex, 10);
     if (Number.isFinite(layer)) highestExternalLayer = Math.max(highestExternalLayer, layer);
-  });
+  }
 
   const nextLayer = Math.min(
     AI_LAYER_CEILING,

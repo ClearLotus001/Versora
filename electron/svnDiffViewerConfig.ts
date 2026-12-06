@@ -4,6 +4,7 @@ import * as fs from 'node:fs';
 import * as path from 'node:path';
 import { promisify } from 'node:util';
 import { updateInstallerBootstrapDiffViewerMode } from './installerBootstrap';
+import { decodeWindowsProcessOutput } from './main/textDecoding.js';
 import {
   canRestoreSvnDefaultDiffViewer,
   getOwnedSvnDiffRegistryEntries,
@@ -91,22 +92,22 @@ function buildDiffCommand(): string | null {
 async function execReg(args: string[]): Promise<{ ok: boolean; stdout: string; stderr: string }> {
   try {
     const result = await execFileAsync('reg', args, {
-      encoding: 'utf-8',
+      encoding: 'buffer',
       windowsHide: true,
       maxBuffer: REG_MAX_BUFFER,
-    }) as { stdout: string; stderr: string };
+    }) as { stdout: Buffer; stderr: Buffer };
 
     return {
       ok: true,
-      stdout: result.stdout ?? '',
-      stderr: result.stderr ?? '',
+      stdout: decodeWindowsProcessOutput(result.stdout),
+      stderr: decodeWindowsProcessOutput(result.stderr),
     };
   } catch (error) {
-    const execError = error as Error & { stdout?: string; stderr?: string };
+    const execError = error as Error & { stdout?: Buffer | string; stderr?: Buffer | string };
     return {
       ok: false,
-      stdout: execError.stdout ?? '',
-      stderr: execError.stderr ?? execError.message,
+      stdout: decodeWindowsProcessOutput(execError.stdout),
+      stderr: decodeWindowsProcessOutput(execError.stderr) || execError.message,
     };
   }
 }

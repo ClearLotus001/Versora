@@ -80,6 +80,8 @@ export interface DiffData extends DiffMeta {
   revisionSwitchableSides?: { base: boolean; mine: boolean };
   workbookArtifactDiff?: WorkbookArtifactDiff | null;
   workbookArtifact?: import('../../shared/workbookArtifactProtocol').WorkbookArtifactDescriptor | null;
+  binaryDiff?: import('./diff').BinaryDiffDescriptor | null;
+  textEncoding?: import('./diff').TextEncodingInfo | null;
   sourceNoticeCode?: DiffSourceNoticeCode | null;
   perf?: DiffPerformanceMetrics | null;
 }

@@ -2,6 +2,8 @@
 // Run `npm run generate:i18n-param-keys` after editing locale placeholders.
 export const RENDERER_TRANSLATION_PARAM_KEYS = {
   "aboutUpdateAvailableHint": ["version"],
+  "binaryDiffHexPreviewFull": ["total"],
+  "binaryDiffHexPreviewTruncated": ["shown", "total"],
   "collapseBarExpandCount": ["count"],
   "collapseBarLines": ["count"],
   "collapseJumpSheetContext": ["sheet"],

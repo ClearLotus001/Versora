@@ -216,10 +216,6 @@ export function getWorkbookColumnSpanBounds(
   mode: WorkbookColumnSpanMode,
   freezeColumnCount: number,
 ): WorkbookColumnSpanBounds | null {
-  const startEntry = columnLayoutByColumn.get(startCol);
-  const endEntry = columnLayoutByColumn.get(endCol);
-  if (!startEntry || !endEntry) return null;
-
   const segmentOffsets = Array.from({ length: (endCol - startCol) + 1 }, (_, index) => startCol + index)
     .map((column) => {
       const entry = columnLayoutByColumn.get(column);
@@ -245,6 +241,9 @@ export function getWorkbookColumnSpanBounds(
     .filter((segment): segment is { leftOffset: number; rightOffset: number; entry: HorizontalVirtualColumnEntry } => Boolean(segment));
 
   if (segmentOffsets.length === 0) return null;
+
+  const startEntry = segmentOffsets[0]!.entry;
+  const endEntry = segmentOffsets[segmentOffsets.length - 1]!.entry;
 
   const leftOffset = Math.min(...segmentOffsets.map((segment) => segment.leftOffset));
   const rightOffset = Math.max(...segmentOffsets.map((segment) => segment.rightOffset));

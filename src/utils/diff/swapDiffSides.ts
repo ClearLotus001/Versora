@@ -185,6 +185,20 @@ export function swapDiffDataSides(data: DiffData): DiffData {
   swapOptionalProperty(next, 'resetPair', swapRevisionPair(data.resetPair));
   swapOptionalProperty(next, 'workbookArtifactDiff', swapArtifactDiff(data.workbookArtifactDiff));
 
+  if (data.binaryDiff) {
+    next.binaryDiff = {
+      ...data.binaryDiff,
+      base: data.binaryDiff.mine,
+      mine: data.binaryDiff.base,
+    };
+  }
+  if (data.textEncoding) {
+    next.textEncoding = {
+      baseEncoding: data.textEncoding.mineEncoding,
+      mineEncoding: data.textEncoding.baseEncoding,
+    };
+  }
+
   if (data.revisionSwitchableSides) {
     next.revisionSwitchableSides = {
       base: data.revisionSwitchableSides.mine,

@@ -13,6 +13,7 @@ const UNICODE_ESCAPE_LENGTH: usize = 7; // Length of _x00HH_.
 macro_rules! from_err {
     ($from:ty, $to:tt, $var:tt) => {
         impl From<$from> for $to {
+            #[allow(unreachable_code)]
             fn from(e: $from) -> $to {
                 $to::$var(e.into())
             }

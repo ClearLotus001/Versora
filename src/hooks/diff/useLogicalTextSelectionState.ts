@@ -80,6 +80,8 @@ export function useLogicalTextSelectionState({
 }: UseLogicalTextSelectionStateParams): UseLogicalTextSelectionStateResult {
   const [textSelection, setTextSelection] = useState<LogicalTextSelection | null>(null);
   const dragStateRef = useRef<DragState | null>(null);
+  const dragEdgeScrollFrameRef = useRef(0);
+  const lastDragPointerRef = useRef<{ clientX: number; clientY: number } | null>(null);
   const lastInteractionInHostRef = useRef(false);
   const lastResolvedPointRef = useRef<LogicalTextSelectionPoint | null>(null);
   const textSelectionRef = useRef<LogicalTextSelection | null>(null);
@@ -129,11 +131,20 @@ export function useLogicalTextSelectionState({
     const host = hostRef.current;
     if (!host) return undefined;
 
+    const stopDragEdgeScroll = () => {
+      if (dragEdgeScrollFrameRef.current) {
+        cancelAnimationFrame(dragEdgeScrollFrameRef.current);
+        dragEdgeScrollFrameRef.current = 0;
+      }
+      lastDragPointerRef.current = null;
+    };
+
     const clearDragState = (pointerId?: number) => {
       const dragState = dragStateRef.current;
       if (!dragState) return;
       if (pointerId != null && dragState.pointerId !== pointerId) return;
       dragStateRef.current = null;
+      stopDragEdgeScroll();
     };
 
     const commitClickCountSelection = (
@@ -182,6 +193,9 @@ export function useLogicalTextSelectionState({
 
       lastInteractionInHostRef.current = true;
       lastResolvedPointRef.current = resolvedAnchorPoint;
+      if (isEditableActiveElement()) {
+        (document.activeElement as HTMLElement).blur();
+      }
       const clickedTextContent = Boolean(target?.closest('[data-selectable-text-content="true"]'));
       const shouldExtendExistingSelection = event.shiftKey && currentTextSelection && !isLogicalTextSelectionCollapsed(currentTextSelection);
       const anchorPoint = shouldExtendExistingSelection ? currentTextSelection.anchor : resolvedAnchorPoint;
@@ -232,23 +246,71 @@ export function useLogicalTextSelectionState({
       const distance = Math.hypot(event.clientX - dragState.startX, event.clientY - dragState.startY);
       if (!dragState.didDrag && distance < 3) return;
 
-      const focusPoint = resolveLogicalTextSelectionPointFromClientPoint(
-        host,
-        event.clientX,
-        event.clientY,
-        dragState.anchorPoint,
-      ) ?? dragState.anchorPoint;
+      lastDragPointerRef.current = { clientX: event.clientX, clientY: event.clientY };
+      const updateSelectionAtPointer = (clientX: number, clientY: number) => {
+        const focusPoint = resolveLogicalTextSelectionPointFromClientPoint(
+          host,
+          clientX,
+          clientY,
+          dragState.anchorPoint,
+        ) ?? dragState.anchorPoint;
 
-      if (!dragState.didDrag) {
-        onSelectionIntentRef.current?.();
+        if (!dragState.didDrag) {
+          onSelectionIntentRef.current?.();
+        }
+        dragState.didDrag = true;
+        dragStateRef.current = dragState;
+        lastResolvedPointRef.current = focusPoint;
+        commitTextSelection({
+          anchor: dragState.anchorPoint,
+          focus: focusPoint,
+        });
+      };
+
+      updateSelectionAtPointer(event.clientX, event.clientY);
+
+      const hostRect = host.getBoundingClientRect();
+      const edgeThreshold = 28;
+      const needsEdgeScroll = event.clientY < hostRect.top + edgeThreshold || event.clientY > hostRect.bottom - edgeThreshold;
+      if (needsEdgeScroll && !dragEdgeScrollFrameRef.current) {
+        const stepScroll = () => {
+          const activeDrag = dragStateRef.current;
+          const pointer = lastDragPointerRef.current;
+          if (!activeDrag || !pointer) {
+            dragEdgeScrollFrameRef.current = 0;
+            return;
+          }
+          const rect = host.getBoundingClientRect();
+          let deltaY = 0;
+          if (pointer.clientY < rect.top + edgeThreshold) {
+            deltaY = -Math.max(4, Math.min(24, (rect.top + edgeThreshold - pointer.clientY) * 0.45));
+          } else if (pointer.clientY > rect.bottom - edgeThreshold) {
+            deltaY = Math.max(4, Math.min(24, (pointer.clientY - (rect.bottom - edgeThreshold)) * 0.45));
+          }
+          if (deltaY !== 0) {
+            host.scrollTop += deltaY;
+            const focusPoint = resolveLogicalTextSelectionPointFromClientPoint(
+              host,
+              pointer.clientX,
+              pointer.clientY,
+              activeDrag.anchorPoint,
+            );
+            if (focusPoint) {
+              lastResolvedPointRef.current = focusPoint;
+              commitTextSelection({
+                anchor: activeDrag.anchorPoint,
+                focus: focusPoint,
+              });
+            }
+            dragEdgeScrollFrameRef.current = requestAnimationFrame(stepScroll);
+          } else {
+            dragEdgeScrollFrameRef.current = 0;
+          }
+        };
+        dragEdgeScrollFrameRef.current = requestAnimationFrame(stepScroll);
+      } else if (!needsEdgeScroll) {
+        stopDragEdgeScroll();
       }
-      dragState.didDrag = true;
-      dragStateRef.current = dragState;
-      lastResolvedPointRef.current = focusPoint;
-      commitTextSelection({
-        anchor: dragState.anchorPoint,
-        focus: focusPoint,
-      });
       event.preventDefault();
     };
 
@@ -296,6 +358,7 @@ export function useLogicalTextSelectionState({
       document.removeEventListener('pointercancel', handlePointerCancel);
       document.removeEventListener('pointerdown', handleDocumentPointerDown, true);
       document.removeEventListener('dragstart', handleDragStart, true);
+      stopDragEdgeScroll();
       dragStateRef.current = null;
     };
   }, [clearTextSelection, commitTextSelection, diffLines, enabled, hostRef]);
@@ -336,7 +399,7 @@ export function useLogicalTextSelectionState({
         event.preventDefault();
         return;
       }
-      if (!(event.ctrlKey || event.metaKey) || event.altKey) return;
+      if (!(event.ctrlKey || event.metaKey) || event.altKey || event.shiftKey) return;
       if (event.key.toLowerCase() === 'a') {
         const nextSelection = buildSelectAllLogicalTextSelection(diffLines, copyMode);
         if (!nextSelection) return;

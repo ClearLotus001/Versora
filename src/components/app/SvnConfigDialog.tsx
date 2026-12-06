@@ -141,7 +141,7 @@ const SvnConfigDialog = memo(({
       titleId="svn-config-dialog-title"
       descriptionId="svn-config-dialog-description"
       onClose={onClose}
-      className="w-[1040px] max-w-[calc(100vw-32px)] max-h-[calc(100vh-72px)] overflow-hidden bg-bg-surface-solid border border-border-strong rounded-[28px] p-[24px_24px_20px] shadow-2xl font-ui box-border">
+      className="w-[1040px] max-w-[calc(100vw-32px)] max-h-[calc(100vh-48px)] overflow-x-hidden overflow-y-auto bg-bg-surface-solid border border-border-strong rounded-[28px] p-[24px_24px_20px] shadow-2xl font-ui box-border">
       <button
         type="button"
         onClick={onClose}

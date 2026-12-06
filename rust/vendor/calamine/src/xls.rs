@@ -381,7 +381,8 @@ impl<RS: Read + Seek> Xls<RS> {
                         let cch = r.data[3] as usize;
                         let cce = read_u16(&r.data[4..]) as usize;
                         let mut name = String::new();
-                        read_unicode_string_no_cch(&encoding, &r.data[14..], &cch, &mut name);
+                        let _ =
+                            read_unicode_string_no_cch(&encoding, &r.data[14..], cch, &mut name);
                         let rgce = &r.data[r.data.len() - cce..];
                         let formula = parse_defined_names(rgce)?;
                         defined_names.push((name, formula));
@@ -708,10 +709,15 @@ fn parse_mul_rk(
     let col_first = read_u16(&r[2..]);
     let col_last = read_u16(&r[r.len() - 2..]);
 
-    if r.len() != 6 + 6 * (col_last - col_first + 1) as usize {
+    if col_last < col_first || r.len() != 6 + 6 * (col_last - col_first + 1) as usize {
+        let expected = if col_last < col_first {
+            6
+        } else {
+            6 + 6 * (col_last - col_first + 1) as usize
+        };
         return Err(XlsError::Len {
             typ: "rk",
-            expected: 6 + 6 * (col_last - col_first + 1) as usize,
+            expected,
             found: r.len(),
         });
     }
@@ -1038,8 +1044,18 @@ fn read_dbcs(
     Ok(s)
 }
 
-fn read_unicode_string_no_cch(encoding: &XlsEncoding, buf: &[u8], len: &usize, s: &mut String) {
-    encoding.decode_to(&buf[1..=*len], *len, s, Some(buf[0] & 0x1 != 0));
+fn read_unicode_string_no_cch(
+    encoding: &XlsEncoding,
+    buf: &[u8],
+    len: usize,
+    s: &mut String,
+) -> usize {
+    if buf.is_empty() {
+        return 0;
+    }
+    let high_byte = buf[0] & 0x1 != 0;
+    let (_, bytes_consumed) = encoding.decode_to(&buf[1..], len, s, Some(high_byte));
+    1 + bytes_consumed
 }
 
 struct Record<'a> {
@@ -1334,12 +1350,17 @@ fn parse_formula(
                 stack.push(formula.len());
             }
             0x17 => {
+                if rgce.len() < 2 {
+                    return Err(XlsError::EoStream("PtgStr"));
+                }
                 stack.push(formula.len());
                 formula.push('\"');
                 let cch = rgce[0] as usize;
-                read_unicode_string_no_cch(encoding, &rgce[1..], &cch, &mut formula);
+                let consumed = read_unicode_string_no_cch(encoding, &rgce[1..], cch, &mut formula);
                 formula.push('\"');
-                rgce = &rgce[2 + cch..];
+                rgce = rgce
+                    .get(1 + consumed..)
+                    .ok_or(XlsError::EoStream("PtgStr"))?;
             }
             0x18 => {
                 rgce = &rgce[5..];

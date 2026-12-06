@@ -20,8 +20,7 @@ import {
 } from '@/utils/diff/textDiffVisuals';
 import Ln from '@/components/diff/Ln';
 import LogicalTextSelectionDecorations from '@/components/shared/LogicalTextSelectionDecorations';
-import TokenText from '@/components/shared/TokenText';
-import type { TokenSearchRange } from '@/components/shared/TokenText';
+import TokenText, { EMPTY_SEARCH_RANGES, type TokenSearchRange } from '@/components/shared/TokenText';
 
 interface TextSelectionRange {
   start: number;
@@ -84,7 +83,7 @@ const SplitCell = memo(({
   lineNumberLayout = 'single',
   isSearchMatch: _isSearchMatch,
   isActiveSearch,
-  searchRanges = [],
+  searchRanges = EMPTY_SEARCH_RANGES,
   showWhitespace,
   fontSize,
   allowTextSelection = false,
@@ -105,7 +104,7 @@ const SplitCell = memo(({
   const isContentWidth = widthMode === 'content';
   const usesPairedLineNumbers = lineNumberLayout === 'paired';
   const gutterWidth = usesPairedLineNumbers ? LN_W * 2 : LN_W;
-  const content = line?.base ?? line?.mine ?? '';
+  const content = side === 'left' ? (line?.base ?? '') : (line?.mine ?? '');
   const tokens = useMemo(() => syntaxTokens ?? tokenize(content), [content, syntaxTokens]);
   const {
     activeCapsuleSurface,

@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 
 import type { DiffData, DiffLine, PreparedTextAnalysis } from '../src/types';
 import {
+  computeFilteredTextHunks,
   filterTextDiffAnalysis,
   getTextDiffTypeAvailability,
 } from '../src/utils/diff/diffTypeFilter';
@@ -140,4 +141,19 @@ test('side swapping preserves canonical replacement blocks and is reversible', (
   assert.equal(restored.baseContent, data.baseContent);
   assert.equal(restored.mineContent, data.mineContent);
   assert.deepEqual(restored.revisionSwitchableSides, data.revisionSwitchableSides);
+});
+
+test('computeFilteredTextHunks splits disjoint filtered edits by original line numbers', () => {
+  const filteredAdds = [
+    line('add', null, 'first block a', null, 3),
+    line('add', null, 'first block b', null, 4),
+    line('add', null, 'second block c', null, 25),
+  ];
+  assert.deepEqual(
+    computeFilteredTextHunks(filteredAdds, 'add'),
+    [
+      { startIdx: 0, endIdx: 1, addCount: 2, delCount: 0 },
+      { startIdx: 2, endIdx: 2, addCount: 1, delCount: 0 },
+    ],
+  );
 });

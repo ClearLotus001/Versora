@@ -2,6 +2,8 @@ const REPLACEMENT_SCORE_THRESHOLD = 0.5;
 const SHORT_TEXT_REPLACEMENT_SCORE = 0.56;
 const SHORT_TEXT_MAX_LENGTH = 3;
 const SHORT_EDIT_DISTANCE_LIMIT = 24;
+const MAX_FEATURE_LINE_LENGTH = 4096;
+const MAX_ALIGNMENT_BLOCK_LINES = 512;
 const STRUCTURED_LINE_PREFIX = '@@';
 const CODE_NOISE_TOKENS = new Set([
   'const',
@@ -65,7 +67,6 @@ function classifyTextLine(text: string): TextLineKind {
   if (
     trimmed.startsWith('```')
     || trimmed.startsWith('~~~')
-    || trimmed.startsWith('#')
     || trimmed.startsWith('>')
     || trimmed.startsWith('|')
     || /^\d+\.\s/.test(trimmed)
@@ -109,28 +110,35 @@ function buildCodeTokenCounts(text: string): Map<string, number> {
 
 function buildBigramCounts(text: string): Map<string, number> {
   const counts = new Map<string, number>();
-  for (let index = 0; index < text.length - 1; index += 1) {
-    const gram = text.slice(index, index + 2);
+  const chars = Array.from(text);
+  for (let index = 0; index < chars.length - 1; index += 1) {
+    const gram = chars[index]! + chars[index + 1]!;
     counts.set(gram, (counts.get(gram) ?? 0) + 1);
   }
   return counts;
 }
 
 function buildTextFeatures(text: string): TextFeatures {
-  const normalized = text.toLowerCase();
-  const proseTokens = buildProseTokenCounts(text);
-  const codeTokens = buildCodeTokenCounts(text);
+  const sampled = text.length > MAX_FEATURE_LINE_LENGTH
+    ? text.slice(0, MAX_FEATURE_LINE_LENGTH)
+    : text;
+  const normalized = sampled.toLowerCase();
+  const proseTokens = buildProseTokenCounts(sampled);
+  const codeTokens = buildCodeTokenCounts(sampled);
+  const bigrams = buildBigramCounts(normalized);
+  let bigramCount = 0;
+  for (const count of bigrams.values()) bigramCount += count;
   return {
     raw: text,
     normalized,
     structured: isStructuredTextLine(text),
-    kind: classifyTextLine(text),
+    kind: classifyTextLine(sampled),
     proseTokens,
     proseTokenCount: [...proseTokens.values()].reduce((sum, count) => sum + count, 0),
     codeTokens,
     codeTokenCount: [...codeTokens.values()].reduce((sum, count) => sum + count, 0),
-    bigrams: buildBigramCounts(normalized),
-    bigramCount: Math.max(0, normalized.length - 1),
+    bigrams,
+    bigramCount,
   };
 }
 
@@ -313,6 +321,8 @@ export function alignTextChangeBlock(
   if (
     deleteTexts.length === 0
     || addTexts.length === 0
+    || deleteTexts.length > MAX_ALIGNMENT_BLOCK_LINES
+    || addTexts.length > MAX_ALIGNMENT_BLOCK_LINES
     || deleteTexts.some(isStructuredTextLine)
     || addTexts.some(isStructuredTextLine)
   ) {

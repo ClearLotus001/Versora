@@ -394,6 +394,11 @@ export class WorkbookArtifactReader {
     const promise = (async () => {
       const buffer = Buffer.allocUnsafe(blockBytes);
       await this.readExactly(this.handles.get(side)!, buffer, offset);
+      const existing = this.rowCache.get(key);
+      if (existing) {
+        this.rowCacheBytes -= existing.buffer.length;
+        this.rowCache.delete(key);
+      }
       while ((this.rowCacheBytes + blockBytes > ROW_CACHE_BYTES || this.rowCache.size >= ROW_CACHE_BLOCKS) && this.rowCache.size) {
         const oldest = this.rowCache.entries().next().value!;
         this.rowCacheBytes -= oldest[1].buffer.length;
@@ -474,14 +479,35 @@ export class WorkbookArtifactReader {
     if (request.side !== 'base' && request.side !== 'mine') throw new Error('Invalid workbook source side.');
     if (!Array.isArray(request.cells) || request.cells.length > 4096) throw new Error('Workbook selection exceeds its read budget.');
     return this.withRead(async () => {
-      const cells: WorkbookArtifactCellsResult['cells'] = [];
+      const groupedRows = new Map<number, { ordinal: number; columns: Set<number>; cellByCol?: Map<number, WorkbookArtifactCell> }>();
       for (const requested of request.cells) {
         integer(requested.rowNumber, 'physical row'); integer(requested.column, 'column');
-        const ordinal = this.findOrdinal(request.side, request.sheetId, requested.rowNumber);
-        const source = ordinal === EMPTY_ROW ? [] : await this.readRow(request.side, ordinal, [{ start: requested.column, end: requested.column + 1 }]);
-        const cell = source[0];
-        cells.push({ rowNumber: requested.rowNumber, column: requested.column, exists: ordinal !== EMPTY_ROW, value: cell?.value ?? '', formula: cell?.formula ?? '' });
+        let group = groupedRows.get(requested.rowNumber);
+        if (!group) {
+          group = { ordinal: this.findOrdinal(request.side, request.sheetId, requested.rowNumber), columns: new Set() };
+          groupedRows.set(requested.rowNumber, group);
+        }
+        group.columns.add(requested.column);
       }
+      await Promise.all(Array.from(groupedRows.values()).map(async (group) => {
+        if (group.ordinal === EMPTY_ROW) return;
+        const ranges = mergeRanges(Array.from(group.columns, (column) => ({ start: column, end: column + 1 })));
+        const rowCells = await this.readRow(request.side, group.ordinal, ranges);
+        const byCol = new Map<number, WorkbookArtifactCell>();
+        for (const cell of rowCells) byCol.set(cell.column, cell);
+        group.cellByCol = byCol;
+      }));
+      const cells: WorkbookArtifactCellsResult['cells'] = request.cells.map((requested) => {
+        const group = groupedRows.get(requested.rowNumber)!;
+        const cell = group.cellByCol?.get(requested.column);
+        return {
+          rowNumber: requested.rowNumber,
+          column: requested.column,
+          exists: group.ordinal !== EMPTY_ROW,
+          value: cell?.value ?? '',
+          formula: cell?.formula ?? '',
+        };
+      });
       return { artifactId: this.artifactId, side: request.side, sheetId: request.sheetId, cells };
     });
   }

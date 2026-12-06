@@ -2,9 +2,11 @@ import { spawn } from 'node:child_process';
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 import { streamCommandToFile } from './streamCommandToFile.js';
+import { decodeWindowsProcessOutput } from './textDecoding.js';
 
 import { electronT } from '../i18n.js';
 import { getComparisonGitWorkingFileSession, setComparisonGitWorkingFileSession } from './state.js';
+import { gitLineBlameCache } from './svnProbeCache.js';
 import {
   DEFAULT_REVISION_QUERY_LIMIT,
   MAX_REVISION_QUERY_LIMIT,
@@ -47,10 +49,8 @@ export interface GitWorkingFileSession {
   tracked: boolean;
 }
 
-const gitLineBlameCache = new Map<string, Promise<LineBlameLine[]>>();
-
 function toErrorMessage(stderr: Buffer, fallback: string): string {
-  const message = stderr.toString('utf8').trim();
+  const message = decodeWindowsProcessOutput(stderr).trim();
   return message || fallback;
 }
 
@@ -62,7 +62,7 @@ async function runGit(
   const maxBytes = options.maxBytes ?? GIT_TEXT_MAX_BYTES;
 
   return new Promise((resolve, reject) => {
-    const child = spawn('git', ['-C', repositoryPath, ...args], {
+    const child = spawn('git', ['-C', repositoryPath, '-c', 'core.quotepath=false', ...args], {
       windowsHide: true,
       stdio: ['ignore', 'pipe', 'pipe'],
     });
@@ -310,9 +310,9 @@ async function queryGitLineBlame(
     const args = ['blame', '--line-porcelain'];
     if (resolvedRevision) args.push(resolvedRevision);
     args.push('--', session.relativePath);
-    const result = await runGit(session.repositoryPath, args, { allowFailure: true });
+    const result = await runGit(session.repositoryPath, args, { allowFailure: true, maxBytes: GIT_BLOB_MAX_BYTES });
     return result.exitCode === 0
-      ? parseGitLineBlame(result.stdout.toString('utf8'))
+      ? parseGitLineBlame(decodeWindowsProcessOutput(result.stdout))
       : [];
   })();
 
@@ -380,7 +380,8 @@ export async function resolveGitWorkingFileSession(
     '--show-prefix',
   ], { allowFailure: true });
   if (prefixResult.exitCode !== 0) return null;
-  const relativePath = `${toText(prefixResult).replaceAll('\\', '/')}${path.basename(workingFilePath)}`;
+  const prefixText = prefixResult.stdout.toString('utf8').replace(/[\r\n]+$/, '');
+  const relativePath = `${prefixText.replaceAll('\\', '/')}${path.basename(workingFilePath)}`;
   if (
     !relativePath
     || path.posix.isAbsolute(relativePath)
@@ -543,9 +544,8 @@ export async function queryGitRevisionOptionsForSession(
     : [];
   const hasMore = parsedItems.length > limit;
   const pageItems = parsedItems.slice(0, limit);
-  const headInfo = await resolveGitRevisionInfo(session, session.headCommit);
   const specials = query?.includeSpecials
-    ? [buildWorkingTreeRevisionInfo(), headInfo]
+    ? [buildWorkingTreeRevisionInfo(), await resolveGitRevisionInfo(session, session.headCommit)]
     : [];
   const seenIds = new Set<string>();
   const items = [...specials, ...pageItems].filter((item) => {

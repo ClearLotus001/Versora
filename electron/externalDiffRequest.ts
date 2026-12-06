@@ -23,12 +23,21 @@ export interface ExternalDiffRequestPayload {
 export const EXTERNAL_DIFF_REQUEST_FLAG = '--external-diff-request';
 const EXTERNAL_DIFF_REQUEST_VERSION = 1;
 
+function safeCanonicalPath(targetPath: string): string {
+  try {
+    return fs.realpathSync.native(targetPath);
+  } catch {
+    return path.resolve(targetPath);
+  }
+}
+
 export function preserveExternalDiffTempInputsSync(cliArgs: CliArgs): CliArgs {
   const preservedPaths = new Map<string, string>();
+  const canonicalTempDir = safeCanonicalPath(os.tmpdir());
   const preservePath = (filePath: string): string => {
     if (!filePath) return filePath;
-    const resolvedPath = path.resolve(filePath);
-    const relativePath = path.relative(os.tmpdir(), resolvedPath);
+    const resolvedPath = safeCanonicalPath(path.resolve(filePath));
+    const relativePath = path.relative(canonicalTempDir, resolvedPath);
     if (path.isAbsolute(relativePath) || relativePath === '..' || relativePath.startsWith(`..${path.sep}`)) {
       return filePath;
     }

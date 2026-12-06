@@ -7,7 +7,6 @@ import type {
   TextDiffStats,
   WorkbookDiffRegion,
 } from '@/types';
-import { computeHunks } from '@/engine/text/diff';
 import { summarizeDiffChanges } from '@/engine/text/textChangeAlignment';
 import {
   resolveDisplayFileName,
@@ -19,6 +18,7 @@ import {
   resolvePreparedTextAnalysisForDiffLines,
 } from '@/utils/diff/preparedTextAnalysis';
 import {
+  computeFilteredTextHunks,
   filterTextDiffAnalysis,
   getTextDiffTypeAvailability,
 } from '@/utils/diff/diffTypeFilter';
@@ -236,8 +236,8 @@ export default function useAppViewModel({
   const diffSourceNoticeKey = diffSourceNoticeCode ?? '';
 
   const hunks = useMemo(
-    () => (isWorkbookCandidate ? [] : computeHunks(presentedDiffLines)),
-    [isWorkbookCandidate, presentedDiffLines],
+    () => (isWorkbookCandidate ? [] : computeFilteredTextHunks(presentedDiffLines, diffTypeFilter)),
+    [diffTypeFilter, isWorkbookCandidate, presentedDiffLines],
   );
   const textDiffStats = useMemo<TextDiffStats>(
     () => preparedTextAnalysis?.stats ?? summarizeDiffChanges(presentedDiffLines),

@@ -110,6 +110,48 @@ function resolveWorkbookSelectionAddress(
   return mergeRangeLabel || primarySelection.address || '—';
 }
 
+interface FormulaActionButtonProps {
+  label: string;
+  onClick: () => void;
+  active?: boolean;
+  disabled?: boolean;
+  borderColor: string;
+  backgroundColor: string;
+  textColor: string;
+  fontSize: number;
+  stacked: boolean;
+}
+
+const FormulaActionButton = memo(({
+  label,
+  onClick,
+  active = false,
+  disabled = false,
+  borderColor,
+  backgroundColor,
+  textColor,
+  fontSize,
+  stacked,
+}: FormulaActionButtonProps) => (
+  <button
+    type="button"
+    disabled={disabled}
+    onClick={onClick}
+    className="inline-flex items-center justify-center h-7 px-2.5 rounded-lg whitespace-nowrap font-bold"
+    style={{
+      border: `1px solid ${active ? borderColor : cssVar('border')}`,
+      background: active ? backgroundColor : cssVar('bg2'),
+      color: active ? textColor : cssVar('t0'),
+      fontFamily: FONT_UI,
+      fontSize,
+      cursor: disabled ? 'not-allowed' : 'pointer',
+      opacity: disabled ? 0.45 : 1,
+      flex: stacked ? '1 1 148px' : undefined,
+    }}>
+    {label}
+  </button>
+));
+
 const WorkbookFormulaBar = memo(({
   selection,
   fontSize,
@@ -181,36 +223,6 @@ const WorkbookFormulaBar = memo(({
   const displayValue = primarySelection?.dataStatus === 'pending' ? t('workbookCellLoading') : primarySelection?.dataStatus === 'error' ? t('workbookCellLoadError') : primarySelection?.value || t('formulaBarEmptyValue');
   const formulaValue = primarySelection?.dataStatus === 'pending' ? t('workbookCellLoading') : primarySelection?.dataStatus === 'error' ? t('workbookCellLoadError') : primarySelection?.formula || t('formulaBarEmpty');
   const valueFieldWidth = estimateFormulaValueFieldWidth(displayValue, sizes.ui);
-
-  const ActionButton = ({
-    label,
-    onClick,
-    active = false,
-    disabled = false,
-  }: {
-    label: string;
-    onClick: () => void;
-    active?: boolean;
-    disabled?: boolean;
-  }) => (
-    <button
-      type="button"
-      disabled={disabled}
-      onClick={onClick}
-      className="inline-flex items-center justify-center h-7 px-2.5 rounded-lg whitespace-nowrap font-bold"
-      style={{
-        border: `1px solid ${active ? sideAccentButton.border : cssVar('border')}`,
-        background: active ? sideAccentButton.background : cssVar('bg2'),
-        color: active ? sideAccentButton.textColor : cssVar('t0'),
-        fontFamily: FONT_UI,
-        fontSize: sizes.meta,
-        cursor: disabled ? 'not-allowed' : 'pointer',
-        opacity: disabled ? 0.45 : 1,
-        flex: isStackedLayout ? '1 1 148px' : undefined,
-      }}>
-      {label}
-    </button>
-  );
 
   return (
     <div
@@ -340,7 +352,11 @@ const WorkbookFormulaBar = memo(({
           </Tooltip>
 
           <Tooltip
-            content={primarySelection?.formula ? formulaValue : undefined}
+            content={primarySelection?.formula ? (
+              <div className="max-h-[45vh] overflow-y-auto break-words text-left font-code">
+                {formulaValue}
+              </div>
+            ) : undefined}
             maxWidth={620}
             disabled={!primarySelection?.formula}
             anchorStyle={{
@@ -402,27 +418,42 @@ const WorkbookFormulaBar = memo(({
               style={{
                 width: isStackedLayout ? '100%' : undefined,
               }}>
-              <ActionButton label={t('formulaFreezeRowAction')} onClick={onFreezeRow} disabled={!canFreezeRow} />
-              <ActionButton label={t('formulaFreezeColumnAction')} onClick={onFreezeColumn} disabled={!canFreezeColumn} />
-              <ActionButton
+              <FormulaActionButton label={t('formulaFreezeRowAction')} onClick={onFreezeRow} disabled={!canFreezeRow} borderColor={sideAccentButton.border} backgroundColor={sideAccentButton.background} textColor={sideAccentButton.textColor} fontSize={sizes.meta} stacked={isStackedLayout} />
+              <FormulaActionButton label={t('formulaFreezeColumnAction')} onClick={onFreezeColumn} disabled={!canFreezeColumn} borderColor={sideAccentButton.border} backgroundColor={sideAccentButton.background} textColor={sideAccentButton.textColor} fontSize={sizes.meta} stacked={isStackedLayout} />
+              <FormulaActionButton
                 label={t('formulaFreezePaneAction')}
                 onClick={onFreezePane}
                 active={Boolean(freezeState?.rowNumber || freezeState?.colCount)}
                 disabled={!canFreezePane}
+                borderColor={sideAccentButton.border}
+                backgroundColor={sideAccentButton.background}
+                textColor={sideAccentButton.textColor}
+                fontSize={sizes.meta}
+                stacked={isStackedLayout}
               />
-              <ActionButton
+              <FormulaActionButton
                 label={t('formulaFreezeUnfreezeRowAction')}
                 onClick={onUnfreezeRow}
                 active={canUnfreezeRow}
                 disabled={!canUnfreezeRow}
+                borderColor={sideAccentButton.border}
+                backgroundColor={sideAccentButton.background}
+                textColor={sideAccentButton.textColor}
+                fontSize={sizes.meta}
+                stacked={isStackedLayout}
               />
-              <ActionButton
+              <FormulaActionButton
                 label={t('formulaFreezeUnfreezeColumnAction')}
                 onClick={onUnfreezeColumn}
                 active={canUnfreezeColumn}
                 disabled={!canUnfreezeColumn}
+                borderColor={sideAccentButton.border}
+                backgroundColor={sideAccentButton.background}
+                textColor={sideAccentButton.textColor}
+                fontSize={sizes.meta}
+                stacked={isStackedLayout}
               />
-              <ActionButton label={t('formulaFreezeResetAction')} onClick={onResetFreeze} disabled={!canResetFreeze} />
+              <FormulaActionButton label={t('formulaFreezeResetAction')} onClick={onResetFreeze} disabled={!canResetFreeze} borderColor={sideAccentButton.border} backgroundColor={sideAccentButton.background} textColor={sideAccentButton.textColor} fontSize={sizes.meta} stacked={isStackedLayout} />
             </div>
           </div>
         </div>

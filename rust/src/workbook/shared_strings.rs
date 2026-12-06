@@ -159,6 +159,15 @@ fn decode_shared_string_item(shared_string_item_xml: &str) -> String {
             Ok(Event::CData(text)) if capture_text => {
                 current.push_str(&String::from_utf8_lossy(text.as_ref()));
             }
+            Ok(Event::GeneralRef(reference)) if capture_text => {
+                if let Ok(Some(ch)) = reference.resolve_char_ref() {
+                    current.push(ch);
+                } else if let Ok(name) = reference.decode() {
+                    if let Some(resolved) = quick_xml::escape::resolve_predefined_entity(&name) {
+                        current.push_str(resolved);
+                    }
+                }
+            }
             Ok(Event::Eof) => break,
             Err(_) => break,
             _ => {}

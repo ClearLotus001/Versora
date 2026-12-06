@@ -676,8 +676,14 @@ export function useHorizontalVirtualColumns({
     return () => {
       el.removeEventListener('scroll', onScroll);
       ro.disconnect();
-      if (rafRef.current) cancelAnimationFrame(rafRef.current);
-      if (resizeRafRef.current) cancelAnimationFrame(resizeRafRef.current);
+      if (rafRef.current) {
+        cancelAnimationFrame(rafRef.current);
+        rafRef.current = 0;
+      }
+      if (resizeRafRef.current) {
+        cancelAnimationFrame(resizeRafRef.current);
+        resizeRafRef.current = 0;
+      }
     };
   }, [applyWindowRange, scrollRef, syncViewport]);
 
@@ -693,6 +699,8 @@ export function useHorizontalVirtualColumns({
       applyWindowRange(scrollLeftRef.current, viewportWidthRef.current);
     });
   }, [applyWindowRange, scrollRef]);
+
+  const paneState = resolvePaneState(viewportWidth);
 
   useEffect(() => {
     const el = frozenScrollRef?.current;
@@ -719,9 +727,12 @@ export function useHorizontalVirtualColumns({
     el.addEventListener('scroll', onScroll, { passive: true });
     return () => {
       el.removeEventListener('scroll', onScroll);
-      if (frozenRafRef.current) cancelAnimationFrame(frozenRafRef.current);
+      if (frozenRafRef.current) {
+        cancelAnimationFrame(frozenRafRef.current);
+        frozenRafRef.current = 0;
+      }
     };
-  }, [applyWindowRange, frozenScrollRef]);
+  }, [applyWindowRange, frozenScrollRef, paneState.isFrozenOverflowing]);
 
   useLayoutEffect(() => {
     applyWindowRange(scrollLeftRef.current, viewportWidthRef.current);
@@ -742,7 +753,7 @@ export function useHorizontalVirtualColumns({
       scrollElementForNavigation(frozenEl, { left: 0, behavior: 'auto' });
     }
     setFrozenScrollLeftState(0);
-    const paneState = resolvePaneState(viewportWidthRef.current);
+    const nextPaneState = resolvePaneState(viewportWidthRef.current);
     const currentLayout = layoutRef.current;
     const nextRange = shouldRenderAllColumns
       ? createFullHorizontalWindow(currentLayout.nonFrozenEntries.length)
@@ -751,7 +762,7 @@ export function useHorizontalVirtualColumns({
           currentLayout.clampedFrozenCount,
           0,
           viewportWidthRef.current,
-          paneState.visibleFrozenWidth,
+          nextPaneState.visibleFrozenWidth,
           currentLayout.positionedMergedRanges,
           overscanMinRef.current,
           overscanFactorRef.current,
@@ -760,8 +771,6 @@ export function useHorizontalVirtualColumns({
     windowRangeRef.current = nextRange;
     setWindowRange(nextRange);
   }, [frozenScrollRef, resolvePaneState, scrollRef, shouldRenderAllColumns, syncKey]);
-
-  const paneState = resolvePaneState(viewportWidth);
   const effectiveWindowRange = useMemo(() => {
     if (shouldRenderAllColumns) return createFullHorizontalWindow(layout.nonFrozenEntries.length);
     const resetViewport = syncKeyRef.current !== syncKey;

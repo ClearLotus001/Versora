@@ -1,3 +1,4 @@
+import type { BinaryDiffDescriptor, BinaryFileSummary, DetectedTextEncoding, TextEncodingInfo } from '../../shared/fileContentMeta.js';
 import type { WorkbookArtifactDiffSummary } from '../workbookArtifactDiff.js';
 import type { AppUpdateState } from '../updater/types.js';
 import type { ComparisonSourceDescriptor } from '../../shared/comparison.js';
@@ -158,6 +159,8 @@ export interface DiffData {
   canSwitchRevisions: boolean;
   revisionSwitchableSides?: { base: boolean; mine: boolean };
   workbookArtifactDiff: WorkbookArtifactDiffSummary | null;
+  binaryDiff?: BinaryDiffDescriptor | null;
+  textEncoding?: TextEncodingInfo | null;
   sourceNoticeCode: 'unversioned-working-copy' | null;
   perf: DiffPerformanceMetrics | null;
 }
@@ -233,6 +236,10 @@ export interface FilePayloadMetrics {
 
 export interface FilePayload {
   content: string | null;
+  isBinary?: boolean;
+  encoding?: DetectedTextEncoding | null;
+  binarySummary?: BinaryFileSummary | null;
+  rawHeadBytes?: Uint8Array | null;
   perf: FilePayloadMetrics;
 }
 

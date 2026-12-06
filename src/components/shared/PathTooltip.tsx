@@ -1,4 +1,4 @@
-import { memo, type ReactNode } from 'react';
+import { memo, type CSSProperties, type ReactNode } from 'react';
 
 import Tooltip, { type TooltipPlacement } from '@/components/shared/Tooltip';
 
@@ -6,6 +6,7 @@ interface PathTooltipProps {
   path: string;
   children: ReactNode;
   placement?: TooltipPlacement;
+  anchorStyle?: CSSProperties | undefined;
 }
 
 const MIN_PATH_TOOLTIP_WIDTH = 520;
@@ -26,6 +27,7 @@ const PathTooltip = memo(({
   path,
   children,
   placement = 'top',
+  anchorStyle,
 }: PathTooltipProps) => {
   const normalizedPath = path.trim();
   return (
@@ -38,6 +40,7 @@ const PathTooltip = memo(({
       placement={placement}
       width={getPathTooltipWidth(normalizedPath)}
       maxWidth={MAX_PATH_TOOLTIP_WIDTH}
+      anchorStyle={anchorStyle}
       disabled={!normalizedPath}>
       {children}
     </Tooltip>

@@ -22,6 +22,7 @@ import type {
 } from '@/types';
 import { cssAlpha, cssVar } from '@/theme/cssUtils';
 import { useI18n } from '@/context/i18n';
+import { useAppStore } from '@/store/appStore';
 import {
   clampSplitRatio,
   useSplitPanelHorizontalState,
@@ -194,6 +195,7 @@ const SplitPanel = memo(({
     minSplitRatio: MIN_SPLIT_RATIO,
     maxSplitRatio: MAX_SPLIT_RATIO,
     dividerWidth: SPLIT_DIVIDER_WIDTH,
+    onRatioChange: (ratio) => useAppStore.getState().setTextSplitHeaderRatio(ratio),
   });
   const pendingScrollAdjustRef = useRef(0);
   const [expandedBlocks, setExpandedBlocks] = useState<CollapseExpansionState>(() => (
@@ -366,6 +368,7 @@ const SplitPanel = memo(({
   });
   const lineNumberTitle: string | undefined = undefined;
 
+  const clearRightTextSelectionRef = useRef<() => void>(() => {});
   const {
     textSelection: leftTextSelection,
     textSelectionCopyText: leftTextSelectionCopyText,
@@ -377,6 +380,7 @@ const SplitPanel = memo(({
     diffLines,
     copyMode: 'base',
     onSelectionIntent: () => {
+      clearRightTextSelectionRef.current();
       setLineRangeSelection(null);
       closeContextMenu();
     },
@@ -392,10 +396,12 @@ const SplitPanel = memo(({
     diffLines,
     copyMode: 'mine',
     onSelectionIntent: () => {
+      clearLeftTextSelection();
       setLineRangeSelection(null);
       closeContextMenu();
     },
   });
+  clearRightTextSelectionRef.current = clearRightTextSelection;
   const {
     textSelection: combinedTextSelection,
     textSelectionCopyText: combinedTextSelectionCopyText,

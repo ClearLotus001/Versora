@@ -233,6 +233,16 @@ export function buildLogicalTextSelectionCopyText(
     const content = resolveLineContentForMode(line, mode);
     if (content == null) continue;
 
+    if (content.length === 0) {
+      const coversEmptyLine = lineIdx > startLineIdx && lineIdx < endLineIdx
+        || (lineIdx === startLineIdx && startLineIdx < endLineIdx)
+        || (lineIdx === endLineIdx && normalizedSelection.focus.lineIdx === lineIdx);
+      if (coversEmptyLine) {
+        lines.push('');
+      }
+      continue;
+    }
+
     const selectionSide: LogicalTextSelectionSide = mode === 'display' ? 'both' : mode;
     const range = getLogicalTextSelectionRangeForLine(normalizedSelection, lineIdx, selectionSide, content.length);
     if (!range) continue;
@@ -285,6 +295,32 @@ export function buildSelectAllLogicalTextSelection(
   };
 }
 
+function isHighSurrogate(code: number): boolean {
+  return code >= 0xD800 && code <= 0xDBFF;
+}
+
+function isLowSurrogate(code: number): boolean {
+  return code >= 0xDC00 && code <= 0xDFFF;
+}
+
+function stepColumnLeft(content: string, column: number): number {
+  if (column <= 0) return 0;
+  let next = column - 1;
+  if (next > 0 && isLowSurrogate(content.charCodeAt(next)) && isHighSurrogate(content.charCodeAt(next - 1))) {
+    next -= 1;
+  }
+  return next;
+}
+
+function stepColumnRight(content: string, column: number): number {
+  if (column >= content.length) return content.length;
+  let next = column + 1;
+  if (next < content.length && isHighSurrogate(content.charCodeAt(column)) && isLowSurrogate(content.charCodeAt(next))) {
+    next += 1;
+  }
+  return next;
+}
+
 export function moveLogicalTextSelectionPoint(
   diffLines: readonly DiffLine[],
   point: LogicalTextSelectionPoint,
@@ -292,22 +328,26 @@ export function moveLogicalTextSelectionPoint(
 ): LogicalTextSelectionPoint | null {
   if (diffLines.length === 0) return null;
 
-  const resolveContentLength = (lineIdx: number) => {
+  const resolveLineContent = (lineIdx: number) => {
     const line = diffLines[lineIdx];
     if (!line) return null;
-    const content = resolveLogicalTextLineContentForSide(line, point.side);
+    return resolveLogicalTextLineContentForSide(line, point.side);
+  };
+  const resolveContentLength = (lineIdx: number) => {
+    const content = resolveLineContent(lineIdx);
     return content == null ? null : content.length;
   };
 
-  const currentLength = resolveContentLength(point.lineIdx);
-  if (currentLength == null) return null;
+  const currentContent = resolveLineContent(point.lineIdx);
+  if (currentContent == null) return null;
+  const currentLength = currentContent.length;
   const currentColumn = Number.isFinite(point.column)
     ? Math.max(0, Math.min(point.column, currentLength))
     : currentLength;
 
   if (direction === 'left') {
     if (currentColumn > 0) {
-      return { ...point, column: currentColumn - 1 };
+      return { ...point, column: stepColumnLeft(currentContent, currentColumn) };
     }
     for (let lineIdx = point.lineIdx - 1; lineIdx >= 0; lineIdx -= 1) {
       const length = resolveContentLength(lineIdx);
@@ -319,7 +359,7 @@ export function moveLogicalTextSelectionPoint(
 
   if (direction === 'right') {
     if (currentColumn < currentLength) {
-      return { ...point, column: currentColumn + 1 };
+      return { ...point, column: stepColumnRight(currentContent, currentColumn) };
     }
     for (let lineIdx = point.lineIdx + 1; lineIdx < diffLines.length; lineIdx += 1) {
       const length = resolveContentLength(lineIdx);
@@ -361,9 +401,13 @@ export function expandLogicalTextSelectionToWord(
   const clampedColumn = Math.max(0, Math.min(text.length, column));
   if (text.length === 0) return { start: 0, end: 0 };
 
-  const pivot = Math.min(Math.max(clampedColumn, 0), Math.max(0, text.length - 1));
-  const pivotChar = text.charAt(pivot);
-  if (!pivotChar) return { start: clampedColumn, end: clampedColumn };
+  let pivot = Math.min(Math.max(clampedColumn, 0), Math.max(0, text.length - 1));
+  if (pivot > 0 && isLowSurrogate(text.charCodeAt(pivot)) && isHighSurrogate(text.charCodeAt(pivot - 1))) {
+    pivot -= 1;
+  }
+  const pivotCodePoint = text.codePointAt(pivot);
+  if (pivotCodePoint == null) return { start: clampedColumn, end: clampedColumn };
+  const pivotChar = String.fromCodePoint(pivotCodePoint);
 
   const isWord = isWordCharacter(pivotChar);
   const isWhitespace = /\s/u.test(pivotChar);
@@ -372,13 +416,20 @@ export function expandLogicalTextSelectionToWord(
   );
 
   let start = pivot;
-  while (start > 0 && matchesCategory(text.charAt(start - 1))) {
-    start -= 1;
+  while (start > 0) {
+    const prevStart = stepColumnLeft(text, start);
+    const prevCode = text.codePointAt(prevStart);
+    if (prevCode == null || !matchesCategory(String.fromCodePoint(prevCode))) break;
+    start = prevStart;
   }
 
-  let end = pivot + 1;
-  while (end < text.length && matchesCategory(text.charAt(end))) {
-    end += 1;
+  let end = pivot + pivotChar.length;
+  while (end < text.length) {
+    const nextCode = text.codePointAt(end);
+    if (nextCode == null) break;
+    const ch = String.fromCodePoint(nextCode);
+    if (!matchesCategory(ch)) break;
+    end += ch.length;
   }
 
   return { start, end };

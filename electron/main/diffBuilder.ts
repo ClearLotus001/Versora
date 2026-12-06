@@ -54,15 +54,66 @@ import {
 import { runSvnToFile } from './rustBridge.js';
 import { artifactSourcePath, getCurrentWorkbookArtifact, getWorkbookArtifactReader, prepareWorkbookArtifact } from './workbookArtifactService.js';
 import type { WorkbookArtifactReader } from './workbookArtifactReader.js';
+import {
+  buildBinaryDiffDescriptor,
+} from './textDecoding.js';
+import type {
+  BinaryDiffDescriptor,
+  TextEncodingInfo,
+} from '../../shared/fileContentMeta.js';
 import type {
   BuildDiffDataOptions,
   CliArgs,
   DiffData,
+  FilePayload,
   SvnRevisionInfo,
   WorkbookCompareMode,
   WorkbookCompareModePayload,
   WorkbookMetadataPayload,
 } from './types.js';
+
+export async function resolveTextOrBinaryPayloadFields(params: {
+  sourceIdentity: string;
+  compareMode: WorkbookCompareMode;
+  baseRevisionId?: string | undefined;
+  mineRevisionId?: string | undefined;
+  basePayload: FilePayload;
+  minePayload: FilePayload;
+}): Promise<{
+  baseContent: string | null;
+  mineContent: string | null;
+  analysisSnapshotsByMode: DiffData['analysisSnapshotsByMode'];
+  binaryDiff: BinaryDiffDescriptor | null;
+  textEncoding: TextEncodingInfo | null;
+  diffMs: number;
+}> {
+  const { basePayload, minePayload, compareMode } = params;
+  if (basePayload.isBinary || minePayload.isBinary) {
+    return {
+      baseContent: null,
+      mineContent: null,
+      analysisSnapshotsByMode: null,
+      binaryDiff: buildBinaryDiffDescriptor(basePayload, minePayload),
+      textEncoding: null,
+      diffMs: 0,
+    };
+  }
+
+  const analysisSnapshot = await resolveAnalysisSnapshot(params);
+  return {
+    baseContent: basePayload.content,
+    mineContent: minePayload.content,
+    analysisSnapshotsByMode: {
+      [compareMode]: analysisSnapshot,
+    },
+    binaryDiff: null,
+    textEncoding: {
+      baseEncoding: basePayload.encoding ?? null,
+      mineEncoding: minePayload.encoding ?? null,
+    },
+    diffMs: analysisSnapshot.textAnalysis?.perf?.diffMs ?? 0,
+  };
+}
 
 interface WorkbookRequestContext {
   args: CliArgs;
@@ -389,11 +440,10 @@ export async function buildDiffData(options: BuildDiffDataOptions = {}): Promise
       ? readRevisionPayload(resolvedMinePayloadInfo, target, resolvedFileName)
       : readFilePayload(mineLocalPath),
   ]);
-  const analysisSnapshot = await resolveAnalysisSnapshot({
+  const resolvedFields = await resolveTextOrBinaryPayloadFields({
     sourceIdentity, compareMode: workbookCompareMode, baseRevisionId: resolvedBaseRevisionId,
     mineRevisionId: resolvedMineRevisionId, basePayload, minePayload,
   });
-  const preparedTextAnalysis = analysisSnapshot.textAnalysis;
   return {
     ...(target ? {
       source: {
@@ -420,11 +470,9 @@ export async function buildDiffData(options: BuildDiffDataOptions = {}): Promise
     launchMineName,
     baseName: displayBaseName,
     mineName: displayMineName,
-    baseContent: basePayload.content,
-    mineContent: minePayload.content,
-    analysisSnapshotsByMode: {
-      [workbookCompareMode]: analysisSnapshot,
-    },
+    baseContent: resolvedFields.baseContent,
+    mineContent: resolvedFields.mineContent,
+    analysisSnapshotsByMode: resolvedFields.analysisSnapshotsByMode,
     baseWorkbookMetadata: null,
     mineWorkbookMetadata: null,
     revisionOptions,
@@ -432,13 +480,15 @@ export async function buildDiffData(options: BuildDiffDataOptions = {}): Promise
     mineRevisionInfo,
     canSwitchRevisions: compareContext !== 'literal_two_file_compare' && Boolean(timelineTargetUrl),
     workbookArtifactDiff: null,
+    binaryDiff: resolvedFields.binaryDiff,
+    textEncoding: resolvedFields.textEncoding,
     sourceNoticeCode: null,
     perf: {
       source: resolvedBaseRevisionId || resolvedMineRevisionId ? 'revision-switch' : 'cli',
       mainLoadMs: performance.now() - buildStart,
       baseReadMs: basePayload.perf.readMs,
       mineReadMs: minePayload.perf.readMs,
-      diffMs: preparedTextAnalysis?.perf?.diffMs ?? 0,
+      diffMs: resolvedFields.diffMs,
       baseBytes: basePayload.perf.byteLength,
       mineBytes: minePayload.perf.byteLength,
     },
@@ -555,10 +605,9 @@ export async function buildLiteralLocalDiffData(
     baseRevision: '', mineRevision: '', pegRevision: '', basePath: resolvedBasePath,
     minePath: resolvedMinePath, baseName: localArgs.baseName, mineName: localArgs.mineName,
   });
-  const analysisSnapshot = await resolveAnalysisSnapshot({
+  const resolvedFields = await resolveTextOrBinaryPayloadFields({
     sourceIdentity, compareMode: workbookCompareMode, basePayload, minePayload,
   });
-  const preparedTextAnalysis = analysisSnapshot.textAnalysis;
   return {
     source: {
       kind: 'local',
@@ -580,11 +629,9 @@ export async function buildLiteralLocalDiffData(
     launchMineName: resolveSideName('', resolvedMinePath),
     baseName: resolveSideName('', resolvedBasePath),
     mineName: resolveSideName('', resolvedMinePath),
-    baseContent: basePayload.content,
-    mineContent: minePayload.content,
-    analysisSnapshotsByMode: {
-      [workbookCompareMode]: analysisSnapshot,
-    },
+    baseContent: resolvedFields.baseContent,
+    mineContent: resolvedFields.mineContent,
+    analysisSnapshotsByMode: resolvedFields.analysisSnapshotsByMode,
     baseWorkbookMetadata: null,
     mineWorkbookMetadata: null,
     revisionOptions: null,
@@ -592,13 +639,15 @@ export async function buildLiteralLocalDiffData(
     mineRevisionInfo: null,
     canSwitchRevisions: false,
     workbookArtifactDiff: null,
+    binaryDiff: resolvedFields.binaryDiff,
+    textEncoding: resolvedFields.textEncoding,
     sourceNoticeCode: null,
     perf: {
       source: 'local-dev',
       mainLoadMs: performance.now() - buildStart,
       baseReadMs: basePayload.perf.readMs,
       mineReadMs: minePayload.perf.readMs,
-      diffMs: preparedTextAnalysis?.perf?.diffMs ?? 0,
+      diffMs: resolvedFields.diffMs,
       baseBytes: basePayload.perf.byteLength,
       mineBytes: minePayload.perf.byteLength,
     },
@@ -707,11 +756,10 @@ async function buildVersionedTwoFileDiffData(
     baseRevision: baseSource.id, mineRevision: mineSource.id, pegRevision: '', basePath: '', minePath: '',
     baseName: localArgs.baseName, mineName: localArgs.mineName,
   });
-  const analysisSnapshot = await resolveAnalysisSnapshot({
+  const resolvedFields = await resolveTextOrBinaryPayloadFields({
     sourceIdentity, compareMode: workbookCompareMode, baseRevisionId: baseSource.id, mineRevisionId: mineSource.id,
     basePayload, minePayload,
   });
-  const preparedTextAnalysis = analysisSnapshot.textAnalysis;
   return {
     source: {
       kind: 'svn',
@@ -749,11 +797,9 @@ async function buildVersionedTwoFileDiffData(
       mineSource.info,
       resolveSideName('', localArgs.minePath),
     ),
-    baseContent: basePayload.content,
-    mineContent: minePayload.content,
-    analysisSnapshotsByMode: {
-      [workbookCompareMode]: analysisSnapshot,
-    },
+    baseContent: resolvedFields.baseContent,
+    mineContent: resolvedFields.mineContent,
+    analysisSnapshotsByMode: resolvedFields.analysisSnapshotsByMode,
     baseWorkbookMetadata: null,
     mineWorkbookMetadata: null,
     revisionOptions: null,
@@ -761,13 +807,15 @@ async function buildVersionedTwoFileDiffData(
     mineRevisionInfo: mineSource.info,
     canSwitchRevisions: true,
     workbookArtifactDiff: null,
+    binaryDiff: resolvedFields.binaryDiff,
+    textEncoding: resolvedFields.textEncoding,
     sourceNoticeCode: null,
     perf: {
       source: 'revision-switch',
       mainLoadMs: performance.now() - buildStart,
       baseReadMs: basePayload.perf.readMs,
       mineReadMs: minePayload.perf.readMs,
-      diffMs: preparedTextAnalysis?.perf?.diffMs ?? 0,
+      diffMs: resolvedFields.diffMs,
       baseBytes: basePayload.perf.byteLength,
       mineBytes: minePayload.perf.byteLength,
     },

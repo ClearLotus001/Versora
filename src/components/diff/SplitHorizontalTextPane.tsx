@@ -7,11 +7,10 @@ import type {
 
 import type { DiffLine, SplitRow, SyntaxPresentation } from '@/types';
 import { ROW_H } from '@/hooks/virtualization/useVirtual';
-import { cssAlpha, cssVar } from '@/theme/cssUtils';
 import { getSplitLineSyntaxTokens } from '@/utils/diff/syntaxHighlighting';
 import { resolveTextSplitRowVisualTone } from '@/utils/diff/textDiffVisuals';
 import SplitCell from '@/components/diff/SplitCell';
-import type { TokenSearchRange } from '@/components/shared/TokenText';
+import { EMPTY_SEARCH_RANGES, type TokenSearchRange } from '@/components/shared/TokenText';
 
 export type SplitHorizontalTextPaneItem =
   | { kind: 'split-line'; row: SplitRow; lineIdx: number }
@@ -57,7 +56,7 @@ export default function SplitHorizontalTextPane({
   startIdx,
   activeCollapseIndex,
   renderTextCollapseBar,
-  isCollapseTextSelected,
+  isCollapseTextSelected: _isCollapseTextSelected,
   isSplitRowSelected,
   getSplitRowSideLineIdx,
   searchMatchSet,
@@ -92,38 +91,13 @@ export default function SplitHorizontalTextPane({
               : `${side}-row-${item.lineIdx}`;
 
             if (item.kind === 'split-collapse') {
-              if (side === 'right') {
-                return (
-                  <div
-                    key={key}
-                    data-collapse-range="true"
-                    data-collapse-start={item.fromIdx}
-                    data-collapse-end={item.toIdx}
-                    data-active-collapse={itemIndex === activeCollapseIndex ? 'true' : 'false'}
-                    className={itemIndex === activeCollapseIndex ? 'collapse-bar-placeholder' : undefined}
-                    style={{
-                      height: ROW_H,
-                      minWidth: '100%',
-                      borderTop: `1px dashed ${cssVar('border')}`,
-                      borderBottom: `1px dashed ${cssVar('border')}`,
-                      background: isCollapseTextSelected?.(item)
-                        ? `linear-gradient(90deg,
-                          color-mix(in srgb, var(--text-selection-bg) 72%, ${cssVar('bg2')} 28%) 0%,
-                          color-mix(in srgb, var(--text-selection-bg) 18%, transparent) 100%)`
-                        : itemIndex === activeCollapseIndex
-                        ? `linear-gradient(90deg, ${cssAlpha('acc2', '14')} 0%, ${cssAlpha('acc2', '06')} 100%)`
-                        : cssVar('bg2'),
-                    }}
-                  />
-                );
-              }
-
               return (
                 <div
                   key={key}
                   data-collapse-range="true"
                   data-collapse-start={item.fromIdx}
                   data-collapse-end={item.toIdx}
+                  data-active-collapse={itemIndex === activeCollapseIndex ? 'true' : 'false'}
                   style={{ position: 'relative', zIndex: 12, pointerEvents: 'auto' }}>
                   {renderTextCollapseBar(item, itemIndex === activeCollapseIndex)}
                 </div>
@@ -157,7 +131,7 @@ export default function SplitHorizontalTextPane({
                   side={side}
                   copySide={side === 'left' ? 'base' : 'mine'}
                   lineIdx={sideLineIdx}
-                  visualRowIndex={item.lineIdx}
+                  visualRowIndex={itemIndex}
                   syntaxTokens={getSplitLineSyntaxTokens(syntaxPresentation, line, side)}
                   widthMode="content"
                   lineNumberLayout="single"
@@ -175,7 +149,7 @@ export default function SplitHorizontalTextPane({
                   onMineLineNumberClick={side === 'right'
                     ? (event) => onLineNumberClick(sideClickLineIdx, event.shiftKey, 'right')
                     : undefined}
-                  searchRanges={sideLineIdx != null ? (searchRangesByLineIdx.get(sideLineIdx) ?? []) : []}
+                  searchRanges={sideLineIdx != null ? (searchRangesByLineIdx.get(sideLineIdx) ?? EMPTY_SEARCH_RANGES) : EMPTY_SEARCH_RANGES}
                   showWhitespace={showWhitespace}
                   fontSize={fontSize}
                   allowTextSelection

@@ -1,8 +1,8 @@
 function splitTextLines(text: string): string[] {
   if (!text) return [];
-  const lines = text.split('\n');
-  if (lines[lines.length - 1] === '' || lines[lines.length - 1] === '\r') lines.pop();
-  return lines.map((line) => (line.endsWith('\r') ? line.slice(0, -1) : line));
+  const lines = text.split(/\r\n|\n|\r/);
+  if (lines[lines.length - 1] === '') lines.pop();
+  return lines;
 }
 
 import { createTextCharDiffBudget, type TextCharDiffBudget } from './textDiffBudget';

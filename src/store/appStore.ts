@@ -15,6 +15,7 @@ import type { SetStateAction } from 'react';
 
 import type {
   AppUpdateState,
+  BinaryDiffDescriptor,
   CompareContext,
   DiffTypeFilter,
   DiffLine,
@@ -24,6 +25,7 @@ import type {
   SvnDiffViewerScope,
   SvnDiffViewerStatus,
   SvnRevisionInfo,
+  TextEncodingInfo,
   ThemeKey,
   WorkbookArtifactDiff,
   WorkbookCompareMode,
@@ -91,11 +93,15 @@ interface SplitHeaderUiSlice {
 // ---- Diff Data ----
 interface DiffDataSlice {
   diffLines: DiffLine[];
+  binaryDiff: BinaryDiffDescriptor | null;
+  textEncoding: TextEncodingInfo | null;
   diffSourceNoticeCode: DiffSourceNoticeCode | null;
   diffSourceNoticeDismissed: boolean;
   workbookArtifactDiff: WorkbookArtifactDiff | null;
   artifactNoticeDismissed: boolean;
   setDiffLines: (v: SetStateAction<DiffLine[]>) => void;
+  setBinaryDiff: (v: SetStateAction<BinaryDiffDescriptor | null>) => void;
+  setTextEncoding: (v: SetStateAction<TextEncodingInfo | null>) => void;
   setDiffSourceNoticeCode: (v: SetStateAction<DiffSourceNoticeCode | null>) => void;
   setDiffSourceNoticeDismissed: (v: SetStateAction<boolean>) => void;
   setWorkbookArtifactDiff: (v: SetStateAction<WorkbookArtifactDiff | null>) => void;
@@ -225,6 +231,8 @@ export interface LoadedDiffSessionPayload {
     workbookColumnWidthBySheet: WorkbookColumnWidthBySheet;
   } | null;
   diffLines: DiffLine[];
+  binaryDiff?: BinaryDiffDescriptor | null;
+  textEncoding?: TextEncodingInfo | null;
   diffSourceNoticeCode: DiffSourceNoticeCode | null;
   workbookArtifactDiff: WorkbookArtifactDiff | null;
   baseWorkbookMetadata: WorkbookMetadataMap | null;
@@ -280,6 +288,8 @@ const DIFF_SESSION_STATE_KEYS = [
   'workbookCompareMode',
   'textSplitHeaderRatio',
   'diffLines',
+  'binaryDiff',
+  'textEncoding',
   'diffSourceNoticeCode',
   'diffSourceNoticeDismissed',
   'workbookArtifactDiff',
@@ -367,11 +377,15 @@ export const useAppStore = create<AppState>()((set) => ({
 
   // ── Diff Data ─────────────────────────────────────────────────────────
   diffLines: [],
+  binaryDiff: null,
+  textEncoding: null,
   diffSourceNoticeCode: null,
   diffSourceNoticeDismissed: false,
   workbookArtifactDiff: null,
   artifactNoticeDismissed: false,
   setDiffLines: setter(set, 'diffLines'),
+  setBinaryDiff: setter(set, 'binaryDiff'),
+  setTextEncoding: setter(set, 'textEncoding'),
   setDiffSourceNoticeCode: setter(set, 'diffSourceNoticeCode'),
   setDiffSourceNoticeDismissed: setter(set, 'diffSourceNoticeDismissed'),
   setWorkbookArtifactDiff: setter(set, 'workbookArtifactDiff'),
@@ -484,6 +498,8 @@ export const useAppStore = create<AppState>()((set) => ({
     fileName: payload.fileName,
     workbookCompareMode: payload.workbookCompareMode,
     diffLines: payload.diffLines,
+    binaryDiff: payload.binaryDiff ?? null,
+    textEncoding: payload.textEncoding ?? null,
     diffSourceNoticeCode: payload.diffSourceNoticeCode,
     diffSourceNoticeDismissed: false,
     workbookArtifactDiff: payload.workbookArtifactDiff,
@@ -516,6 +532,8 @@ export const useAppStore = create<AppState>()((set) => ({
   resetDiffSessionToHome: () => set((state) => ({
     diffTypeFilter: 'all',
     diffLines: [],
+    binaryDiff: null,
+    textEncoding: null,
     diffSourceNoticeCode: null,
     diffSourceNoticeDismissed: false,
     workbookArtifactDiff: null,

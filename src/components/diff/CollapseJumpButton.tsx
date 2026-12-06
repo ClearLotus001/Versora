@@ -67,6 +67,7 @@ const CollapseJumpButton = memo(({
   const dragStateRef = useRef<DragState | null>(null);
   const collapseTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const [position, setPosition] = useState<FloatingPosition>(DEFAULT_POSITION);
+  const positionRef = useRef<FloatingPosition>(DEFAULT_POSITION);
   const [isDragging, setIsDragging] = useState(false);
   const [isHovered, setIsHovered] = useState(false);
   const [dockedHorizontal, setDockedHorizontal] = useState<'left' | 'right' | null>(null);
@@ -166,6 +167,15 @@ const CollapseJumpButton = memo(({
     event.preventDefault();
   };
 
+  const persistPosition = useCallback((nextPosition: FloatingPosition) => {
+    if (!storageKey || typeof window === 'undefined') return;
+    try {
+      window.localStorage.setItem(`${STORAGE_PREFIX}:${storageKey}`, JSON.stringify(nextPosition));
+    } catch {
+      // ignore storage errors
+    }
+  }, [storageKey]);
+
   useLayoutEffect(() => {
     if (!storageKey || typeof window === 'undefined') return;
     try {
@@ -173,16 +183,17 @@ const CollapseJumpButton = memo(({
       if (!raw) return;
       const parsed = JSON.parse(raw) as Partial<FloatingPosition> | null;
       if (typeof parsed?.right !== 'number' || typeof parsed?.bottom !== 'number') return;
-      setPosition({ right: parsed.right, bottom: parsed.bottom });
+      const loaded = { right: parsed.right, bottom: parsed.bottom };
+      positionRef.current = loaded;
+      setPosition(loaded);
+      const parent = anchorRef.current?.offsetParent;
+      if (parent instanceof HTMLElement && parent.clientWidth > 0) {
+        setDockedHorizontal(resolveDockedHorizontal(loaded, parent.clientWidth));
+      }
     } catch {
       // ignore bad persisted position
     }
-  }, [storageKey]);
-
-  useEffect(() => {
-    if (!storageKey || typeof window === 'undefined') return;
-    window.localStorage.setItem(`${STORAGE_PREFIX}:${storageKey}`, JSON.stringify(position));
-  }, [position, storageKey]);
+  }, [resolveDockedHorizontal, storageKey]);
 
   useEffect(() => {
     const anchor = anchorRef.current;
@@ -193,13 +204,16 @@ const CollapseJumpButton = memo(({
       setPosition((prev) => {
         const clamped = clampPosition(prev, parent.clientWidth, parent.clientHeight);
         if (dockedHorizontal) {
-          return {
+          const docked = {
             ...clamped,
             right: dockedHorizontal === 'left'
               ? Math.max(EDGE_PADDING, parent.clientWidth - badgeWidth - EDGE_PADDING)
               : EDGE_PADDING,
           };
+          positionRef.current = docked;
+          return docked;
         }
+        positionRef.current = clamped;
         return clamped;
       });
     };
@@ -233,17 +247,20 @@ const CollapseJumpButton = memo(({
         state.parentHeight,
       );
       setSnapPreview(next.preview);
+      positionRef.current = next.position;
       setPosition(next.position);
     };
 
-    const handlePointerUp = () => {
+    const finishDrag = () => {
+      const latestPosition = positionRef.current;
       const anchor = anchorRef.current;
       const parent = anchor?.offsetParent;
       if (anchor instanceof HTMLElement && parent instanceof HTMLElement) {
-        const nextDock = resolveDockedHorizontal(position, parent.clientWidth);
+        const nextDock = resolveDockedHorizontal(latestPosition, parent.clientWidth);
         setDockedHorizontal(nextDock);
         if (nextDock) setSnapPulseNonce((value) => value + 1);
       }
+      persistPosition(latestPosition);
       dragStateRef.current = null;
       setIsDragging(false);
       setIsHovered(false);
@@ -251,12 +268,14 @@ const CollapseJumpButton = memo(({
     };
 
     window.addEventListener('pointermove', handlePointerMove);
-    window.addEventListener('pointerup', handlePointerUp);
+    window.addEventListener('pointerup', finishDrag);
+    window.addEventListener('pointercancel', finishDrag);
     return () => {
       window.removeEventListener('pointermove', handlePointerMove);
-      window.removeEventListener('pointerup', handlePointerUp);
+      window.removeEventListener('pointerup', finishDrag);
+      window.removeEventListener('pointercancel', finishDrag);
     };
-  }, [applySnap, isDragging, position, resolveDockedHorizontal]);
+  }, [applySnap, isDragging, persistPosition, resolveDockedHorizontal]);
 
   useEffect(() => () => {
     if (collapseTimerRef.current) {
@@ -449,7 +468,9 @@ const CollapseJumpButton = memo(({
           setIsDragging(false);
           setSnapPreview({ horizontal: null, vertical: null });
           setDockedHorizontal(null);
+          positionRef.current = DEFAULT_POSITION;
           setPosition(DEFAULT_POSITION);
+          persistPosition(DEFAULT_POSITION);
         }}
         data-drag-reset="true"
         style={badgeStyle}>
@@ -482,14 +503,6 @@ const CollapseJumpButton = memo(({
           </Tooltip>
         </div>
       </div>
-
-      <style>{`
-        @keyframes collapseDockPulse {
-          0% { opacity: 0.2; transform: scaleY(0.82); }
-          35% { opacity: 1; transform: scaleY(1.18); }
-          100% { opacity: 0.92; transform: scaleY(1); }
-        }
-      `}</style>
     </div>
   );
 });

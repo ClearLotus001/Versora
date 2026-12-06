@@ -168,7 +168,7 @@ export default function useSearchResultsPanelSize({
       applySize({
         width: resolveSearchResultsPanelWidth(widthRatioRef.current, window.innerWidth),
         height: resolveSearchResultsPanelHeight(heightRatioRef.current, window.innerHeight),
-      }, true);
+      }, false);
     };
 
     window.addEventListener('pointermove', handlePointerMove);

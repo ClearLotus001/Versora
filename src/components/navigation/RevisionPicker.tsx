@@ -120,14 +120,20 @@ const RevisionPicker = memo(({
     const handlePointerDown = (event: MouseEvent) => {
       const target = event.target as Node | null;
       if (wrapperRef.current?.contains(target ?? null)) return;
+      if (target instanceof Element && target.closest('[data-revision-date-picker-portal="true"]')) return;
       setOpen(false);
     };
-    const handleKeyDown = (event: KeyboardEvent) => { if (event.key === 'Escape') setOpen(false); };
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key !== 'Escape') return;
+      if (document.querySelector('[data-revision-date-picker-portal="true"]')) return;
+      event.stopPropagation();
+      setOpen(false);
+    };
     window.addEventListener('mousedown', handlePointerDown);
-    window.addEventListener('keydown', handleKeyDown);
+    window.addEventListener('keydown', handleKeyDown, true);
     return () => {
       window.removeEventListener('mousedown', handlePointerDown);
-      window.removeEventListener('keydown', handleKeyDown);
+      window.removeEventListener('keydown', handleKeyDown, true);
     };
   }, [open]);
 
@@ -274,12 +280,13 @@ const RevisionPicker = memo(({
       {open && (
         <div
           data-testid="revision-picker-panel"
-          className="absolute z-[72] overflow-hidden"
+          className="absolute z-[72] overflow-x-hidden overflow-y-auto"
           style={{
             top: 'calc(100% + 10px)',
             right: 0,
             width: panelWidth,
             maxWidth: 'calc(100vw - 24px)',
+            maxHeight: 'calc(100vh - 96px)',
             borderRadius: RP_UI.panelRadius,
             border: `1px solid ${cssVar('border')}`,
             background: `linear-gradient(180deg, ${cssVar('bg1')} 0%, ${cssVar('bg0')} 100%)`,

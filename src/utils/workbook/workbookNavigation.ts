@@ -128,8 +128,11 @@ export function buildWorkbookSelectedCell(
   const visibleColumns = entry.visibleColumns.length > 0 ? entry.visibleColumns : fallbackColumns;
   const mergeRange = findWorkbookMergeRange(mergeRanges, entry.rowNumber, requestedColIndex);
   const normalizedColumn = mergeRange?.startCol ?? requestedColIndex;
+  const maxColumnCount = entry.artifactRow
+    ? (entry.artifactRow.provider.descriptor.sheets.find((sheet) => sheet.id === entry.artifactRow?.sheetId)?.maxColumnCount ?? 0)
+    : 0;
   const clampedColumn = entry.artifactRow && visibleColumns.length === 0
-    ? Math.max(0, Math.min(normalizedColumn, entry.artifactRow.provider.descriptor.sheets.find((sheet) => sheet.id === entry.artifactRow!.sheetId)!.maxColumnCount - 1))
+    ? Math.max(0, Math.min(normalizedColumn, Math.max(0, maxColumnCount - 1)))
     : visibleColumns.includes(normalizedColumn)
     ? normalizedColumn
     : visibleColumns[0] ?? 0;

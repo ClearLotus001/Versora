@@ -819,24 +819,26 @@ const WorkbookHorizontalPanel = memo(({
     const desiredScrollLeft = Math.max(0, targetLeft - frozenWidth - desiredPadding);
     const scrollBehavior = strategy === 'focus' ? 'smooth' : 'smart';
 
-    if (span.endCol < freezeColumnCount && paneVirtualColumns.isFrozenOverflowing && frozenColumnsScroller) {
-      const frozenLeftBoundary = frozenColumnsScroller.scrollLeft + desiredPadding;
-      const frozenRightBoundary = frozenColumnsScroller.scrollLeft + paneVirtualColumns.frozenWidth - desiredPadding;
-      if (
-        strategy === 'focus'
-        || targetLeftWithinFrozenPane < frozenLeftBoundary
-        || targetRightWithinFrozenPane > frozenRightBoundary
-      ) {
-        scrollElementForNavigation(frozenColumnsScroller, {
-          left: Math.max(
-            0,
-            Math.min(
-              targetLeftWithinFrozenPane - desiredPadding,
-              paneVirtualColumns.fullFrozenWidth - paneVirtualColumns.frozenWidth,
+    if (span.endCol < freezeColumnCount) {
+      if (paneVirtualColumns.isFrozenOverflowing && frozenColumnsScroller) {
+        const frozenLeftBoundary = frozenColumnsScroller.scrollLeft + desiredPadding;
+        const frozenRightBoundary = frozenColumnsScroller.scrollLeft + paneVirtualColumns.frozenWidth - desiredPadding;
+        if (
+          strategy === 'focus'
+          || targetLeftWithinFrozenPane < frozenLeftBoundary
+          || targetRightWithinFrozenPane > frozenRightBoundary
+        ) {
+          scrollElementForNavigation(frozenColumnsScroller, {
+            left: Math.max(
+              0,
+              Math.min(
+                targetLeftWithinFrozenPane - desiredPadding,
+                paneVirtualColumns.fullFrozenWidth - paneVirtualColumns.frozenWidth,
+              ),
             ),
-          ),
-          behavior: scrollBehavior,
-        });
+            behavior: scrollBehavior,
+          });
+        }
       }
       return true;
     }
@@ -892,22 +894,24 @@ const WorkbookHorizontalPanel = memo(({
     if (!source) return;
     const frozenColumnsScroller = frozenColumnsScrollRef.current;
 
-    if (region.endCol < freezeColumnCount && paneVirtualColumns.isFrozenOverflowing && frozenColumnsScroller) {
-      const startEntry = paneVirtualColumns.columnLayoutByColumn.get(region.startCol);
-      const endEntry = paneVirtualColumns.columnLayoutByColumn.get(region.endCol);
-      if (startEntry && endEntry) {
-        const desiredPadding = 24;
-        const targetLeft = startEntry.absoluteOffset ?? startEntry.offset;
-        const targetRight = (endEntry.absoluteOffset ?? endEntry.offset) + endEntry.width;
-        const maxScrollLeft = Math.max(0, paneVirtualColumns.fullFrozenWidth - paneVirtualColumns.frozenWidth);
-        if (
-          targetLeft < frozenColumnsScroller.scrollLeft + desiredPadding
-          || targetRight > frozenColumnsScroller.scrollLeft + paneVirtualColumns.frozenWidth - desiredPadding
-        ) {
-          scrollElementForNavigation(frozenColumnsScroller, {
-            left: Math.max(0, Math.min(targetLeft - desiredPadding, maxScrollLeft)),
-            behavior: 'smooth',
-          });
+    if (region.endCol < freezeColumnCount) {
+      if (paneVirtualColumns.isFrozenOverflowing && frozenColumnsScroller) {
+        const startEntry = paneVirtualColumns.columnLayoutByColumn.get(region.startCol);
+        const endEntry = paneVirtualColumns.columnLayoutByColumn.get(region.endCol);
+        if (startEntry && endEntry) {
+          const desiredPadding = 24;
+          const targetLeft = startEntry.absoluteOffset ?? startEntry.offset;
+          const targetRight = (endEntry.absoluteOffset ?? endEntry.offset) + endEntry.width;
+          const maxScrollLeft = Math.max(0, paneVirtualColumns.fullFrozenWidth - paneVirtualColumns.frozenWidth);
+          if (
+            targetLeft < frozenColumnsScroller.scrollLeft + desiredPadding
+            || targetRight > frozenColumnsScroller.scrollLeft + paneVirtualColumns.frozenWidth - desiredPadding
+          ) {
+            scrollElementForNavigation(frozenColumnsScroller, {
+              left: Math.max(0, Math.min(targetLeft - desiredPadding, maxScrollLeft)),
+              behavior: 'smooth',
+            });
+          }
         }
       }
       return;
@@ -1569,14 +1573,20 @@ const WorkbookHorizontalPanel = memo(({
       onSplitterKeyDown={handleSplitterKeyDown}
       onResetSplitRatio={resetSplitRatio}
       perfPanel={showPerfDebug ? <WorkbookPerfDebugPanel stats={perfStats} /> : null}
-      frozenOverflowBar={leftVirtualColumns.isFrozenOverflowing ? (
+      frozenOverflowBar={(leftVirtualColumns.isFrozenOverflowing || rightVirtualColumns.isFrozenOverflowing) ? (
         <WorkbookFrozenPaneOverflowBar
           scrollerRef={frozenColumnsScrollRef as RefObject<HTMLDivElement | null>}
           label={t('workbookFrozenColumnsWindowLabel')}
           itemCount={freezeColumnCount}
           rangeLabel={frozenColumnsRangeLabel}
-          totalSize={leftVirtualColumns.fullFrozenWidth}
-          viewportSize={leftVirtualColumns.frozenWidth}
+          totalSize={Math.max(leftVirtualColumns.fullFrozenWidth, rightVirtualColumns.fullFrozenWidth)}
+          viewportSize={
+            leftVirtualColumns.isFrozenOverflowing && rightVirtualColumns.isFrozenOverflowing
+              ? Math.min(leftVirtualColumns.frozenWidth, rightVirtualColumns.frozenWidth)
+              : leftVirtualColumns.isFrozenOverflowing
+              ? leftVirtualColumns.frozenWidth
+              : rightVirtualColumns.frozenWidth
+          }
           hint={t('workbookFrozenColumnsWindowHintShared')}
         />
       ) : null}

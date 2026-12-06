@@ -306,6 +306,36 @@ pub(super) fn parse_text_cell_attrs_checked(
     Ok((column, cell_type))
 }
 
+pub(super) fn format_xml_bool_value(raw_value: &str) -> &'static str {
+    if raw_value.is_empty() {
+        ""
+    } else if raw_value == "1" {
+        "TRUE"
+    } else {
+        "FALSE"
+    }
+}
+
+pub(super) fn format_xml_error_value(raw_value: &str) -> String {
+    if raw_value.is_empty() {
+        String::new()
+    } else if raw_value.starts_with('#') {
+        raw_value.to_string()
+    } else {
+        format!("#{raw_value}")
+    }
+}
+
+fn push_general_ref(reference: &quick_xml::events::BytesRef<'_>, out: &mut String) {
+    if let Ok(Some(ch)) = reference.resolve_char_ref() {
+        out.push(ch);
+    } else if let Ok(name) = reference.decode() {
+        if let Some(resolved) = quick_xml::escape::resolve_predefined_entity(&name) {
+            out.push_str(resolved);
+        }
+    }
+}
+
 pub(super) fn build_scanned_cell_snapshot(
     current_cell_type: TextCellType,
     current_cell_value: &str,
@@ -320,20 +350,8 @@ pub(super) fn build_scanned_cell_snapshot(
             .and_then(|index| shared_strings.get(index))
             .unwrap_or_else(|| current_cell_value.to_string()),
         TextCellType::InlineString => current_cell_value.to_string(),
-        TextCellType::Bool => {
-            if current_cell_value == "1" {
-                "TRUE".to_string()
-            } else {
-                "FALSE".to_string()
-            }
-        }
-        TextCellType::Error => {
-            if current_cell_value.is_empty() {
-                "#ERROR".to_string()
-            } else {
-                format!("#{}", current_cell_value)
-            }
-        }
+        TextCellType::Bool => format_xml_bool_value(current_cell_value).to_string(),
+        TextCellType::Error => format_xml_error_value(current_cell_value),
         TextCellType::Other => current_cell_value.to_string(),
     };
 
@@ -372,20 +390,8 @@ pub(super) fn build_encoded_scanned_cell(
             .and_then(|index| shared_strings.get(index))
             .unwrap_or_else(|| current_cell_value.to_string()),
         TextCellType::InlineString => current_cell_value.to_string(),
-        TextCellType::Bool => {
-            if current_cell_value == "1" {
-                "TRUE".to_string()
-            } else {
-                "FALSE".to_string()
-            }
-        }
-        TextCellType::Error => {
-            if current_cell_value.is_empty() {
-                "#ERROR".to_string()
-            } else {
-                format!("#{}", current_cell_value)
-            }
-        }
+        TextCellType::Bool => format_xml_bool_value(current_cell_value).to_string(),
+        TextCellType::Error => format_xml_error_value(current_cell_value),
         TextCellType::Other => current_cell_value.to_string(),
     };
 
@@ -507,11 +513,7 @@ pub(super) fn scan_text_sheet_rows_fast(
                 );
             }
             TextCellType::Bool => {
-                let value = if current_cell_value == "1" {
-                    "TRUE"
-                } else {
-                    "FALSE"
-                };
+                let value = format_xml_bool_value(current_cell_value);
                 if value.is_empty() && current_cell_formula.is_empty() {
                     return;
                 }
@@ -525,11 +527,10 @@ pub(super) fn scan_text_sheet_rows_fast(
                 );
             }
             TextCellType::Error => {
-                let value = if current_cell_value.is_empty() {
-                    "#ERROR".to_string()
-                } else {
-                    format!("#{}", current_cell_value)
-                };
+                let value = format_xml_error_value(current_cell_value);
+                if value.is_empty() && current_cell_formula.is_empty() {
+                    return;
+                }
                 let column = current_cell_column.max(last_written_column.saturating_add(1));
                 append_encoded_cell_to_row_line(
                     current_row_line,
@@ -658,6 +659,19 @@ pub(super) fn scan_text_sheet_rows_fast(
                         current_cell_value.push_str(&value)
                     }
                     CaptureTarget::Formula => current_cell_formula.push_str(&value),
+                }
+            }
+            Ok(Event::GeneralRef(reference)) => {
+                let Some(target) = capture_target else {
+                    continue;
+                };
+                match target {
+                    CaptureTarget::Value | CaptureTarget::InlineString => {
+                        push_general_ref(&reference, &mut current_cell_value);
+                    }
+                    CaptureTarget::Formula => {
+                        push_general_ref(&reference, &mut current_cell_formula);
+                    }
                 }
             }
             Ok(Event::Eof) => break,
@@ -817,6 +831,19 @@ pub(super) fn scan_encoded_sheet_rows<S: EncodedSheetRowSink>(
                     CaptureTarget::Formula => current_cell_formula.push_str(&value),
                 }
             }
+            Ok(Event::GeneralRef(reference)) => {
+                let Some(target) = capture_target else {
+                    continue;
+                };
+                match target {
+                    CaptureTarget::Value | CaptureTarget::InlineString => {
+                        push_general_ref(&reference, &mut current_cell_value);
+                    }
+                    CaptureTarget::Formula => {
+                        push_general_ref(&reference, &mut current_cell_formula);
+                    }
+                }
+            }
             Ok(Event::Eof) => break,
             Err(_) => break,
             _ => {}
@@ -964,6 +991,19 @@ pub(super) fn scan_full_sheet_rows<S: FullSheetRowSink>(
                         current_cell_value.push_str(&value)
                     }
                     CaptureTarget::Formula => current_cell_formula.push_str(&value),
+                }
+            }
+            Ok(Event::GeneralRef(reference)) => {
+                let Some(target) = capture_target else {
+                    continue;
+                };
+                match target {
+                    CaptureTarget::Value | CaptureTarget::InlineString => {
+                        push_general_ref(&reference, &mut current_cell_value);
+                    }
+                    CaptureTarget::Formula => {
+                        push_general_ref(&reference, &mut current_cell_formula);
+                    }
                 }
             }
             Ok(Event::Eof) => break,

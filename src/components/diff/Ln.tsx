@@ -63,6 +63,8 @@ const Ln = memo(({
             border: `1px solid color-mix(in srgb, ${blameAccentColor} 24%, transparent)`,
             background: `color-mix(in srgb, ${blameAccentColor} ${emphasize ? 13 : 7}%, transparent)`,
             whiteSpace: 'nowrap',
+            overflow: 'hidden',
+            maxWidth: '100%',
             color: `color-mix(in srgb, ${blameAccentColor} ${emphasize ? 82 : 68}%, var(--text-secondary))`,
             fontSize: blameFontSize,
             fontWeight: 700,

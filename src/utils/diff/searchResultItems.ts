@@ -55,8 +55,22 @@ function buildSearchSnippet(content: string, start: number, end: number): string
   if (!content) return '';
   const normalized = normalizeSearchPreview(content);
   if (normalized.length <= 96) return normalized;
-  const snippetStart = Math.max(0, start - 28);
-  const snippetEnd = Math.min(content.length, end + 44);
+  let snippetStart = Math.max(0, start - 28);
+  if (snippetStart > 0 && snippetStart < content.length) {
+    const code = content.charCodeAt(snippetStart);
+    const prevCode = content.charCodeAt(snippetStart - 1);
+    if (code >= 0xDC00 && code <= 0xDFFF && prevCode >= 0xD800 && prevCode <= 0xDBFF) {
+      snippetStart -= 1;
+    }
+  }
+  let snippetEnd = Math.min(content.length, end + 44);
+  if (snippetEnd > 0 && snippetEnd < content.length) {
+    const prevCode = content.charCodeAt(snippetEnd - 1);
+    const nextCode = content.charCodeAt(snippetEnd);
+    if (prevCode >= 0xD800 && prevCode <= 0xDBFF && nextCode >= 0xDC00 && nextCode <= 0xDFFF) {
+      snippetEnd += 1;
+    }
+  }
   const rawSnippet = content.slice(snippetStart, snippetEnd);
   const snippet = normalizeSearchPreview(rawSnippet);
   return `${snippetStart > 0 ? SEARCH_SNIPPET_ELLIPSIS : ''}${snippet}${snippetEnd < content.length ? SEARCH_SNIPPET_ELLIPSIS : ''}`;

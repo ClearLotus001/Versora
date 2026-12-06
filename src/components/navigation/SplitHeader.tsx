@@ -313,13 +313,13 @@ const SplitHeader = memo(({
           {renderAuthorBadge(info, accent)}
           <div className="flex items-center min-w-0 flex-1 min-h-7">
             {isTwoFileCompare && !buildRevisionLogText(info) ? (
-              <PathTooltip path={name || title}>
+              <PathTooltip path={name || title} anchorStyle={{ minWidth: 0 }}>
                 <span className="min-w-0 overflow-hidden text-ellipsis whitespace-nowrap text-text-secondary text-[11px] font-code">
                   {name || title}
                 </span>
               </PathTooltip>
             ) : (renderMeta(info, name || title, accent) ?? (
-              <Tooltip content={name || title} maxWidth={320}>
+              <Tooltip content={name || title} maxWidth={320} anchorStyle={{ minWidth: 0 }}>
                 <span className="min-w-0 overflow-hidden text-ellipsis whitespace-nowrap text-text-secondary text-[11px] font-ui">
                   {name || title}
                 </span>

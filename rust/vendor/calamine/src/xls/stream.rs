@@ -137,7 +137,8 @@ impl<RS: Read + Seek> XlsStream<RS> {
                     require_len(record.data, 14 + cch + 1, "Lbl name")?;
                     require_len(record.data, cce, "Lbl formula")?;
                     let mut name = String::new();
-                    read_unicode_string_no_cch(&encoding, &record.data[14..], &cch, &mut name);
+                    let _ =
+                        read_unicode_string_no_cch(&encoding, &record.data[14..], cch, &mut name);
                     let formula = parse_defined_names(&record.data[record.data.len() - cce..])?;
                     defined_names.push((name, formula));
                 }

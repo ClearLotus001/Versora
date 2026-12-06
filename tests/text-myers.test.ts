@@ -84,3 +84,22 @@ test('bounded character diff reconstructs both sides of short edits', () => {
     }
   }
 });
+
+test('character diff never splits astral Emoji or CJK Extension B UTF-16 surrogate pairs', () => {
+  const cases: Array<[string, string]> = [
+    ['prefix 😀𠮷 suffix', 'prefix 🚀𠮷 suffix'],
+    ['icon 😀 吉野 𠮷', 'icon 🚀 吉野 𠀀'],
+  ];
+  for (const [base, mine] of cases) {
+    const result = computeCharDiff(base, mine);
+    assert.ok(result);
+    assert.equal(result.baseSpans.map(span => span.text).join(''), base);
+    assert.equal(result.mineSpans.map(span => span.text).join(''), mine);
+    for (const span of [...result.baseSpans, ...result.mineSpans]) {
+      assert.equal(
+        /[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/.test(span.text),
+        false,
+      );
+    }
+  }
+});

@@ -116,6 +116,8 @@ export default function App() {
 
   // Diff Data (needed by JSX: notice bars, panelProps, debug)
   const diffLines = useAppStore((s) => s.diffLines);
+  const binaryDiff = useAppStore((s) => s.binaryDiff);
+  const textEncoding = useAppStore((s) => s.textEncoding);
   const diffSourceNoticeCode = useAppStore((s) => s.diffSourceNoticeCode);
   const diffSourceNoticeDismissed = useAppStore((s) => s.diffSourceNoticeDismissed);
   const workbookArtifactDiff = useAppStore((s) => s.workbookArtifactDiff);
@@ -776,6 +778,7 @@ export default function App() {
   // ── Keyboard Shortcuts ────────────────────────────────────────────────
   useAppKeyboardShortcuts({
     dialogs,
+    hasLoadedDiff: hasLoadedDiff && !binaryDiff,
     isWorkbookMode,
     hunkNavigationEnabled,
     selectedCell,
@@ -975,8 +978,8 @@ export default function App() {
               canResetCompare={Boolean(resetPair?.baseRevisionId || resetPair?.mineRevisionId)}
               onLoadMoreRevisions={handleLoadMoreRevisionOptions}
               onRevisionDateTimeQuery={handleRevisionDateTimeQuery}
-              onBaseCopy={!isWorkbookMode ? handleCopyBaseVersion : undefined}
-              onMineCopy={!isWorkbookMode ? handleCopyMineVersion : undefined}
+              onBaseCopy={!isWorkbookMode && !binaryDiff ? handleCopyBaseVersion : undefined}
+              onMineCopy={!isWorkbookMode && !binaryDiff ? handleCopyMineVersion : undefined}
               onSwapSides={() => { void handleSwapComparisonSides(); }}
             />
           )}
@@ -1025,8 +1028,8 @@ export default function App() {
               onOpenSvnConfig: handleOpenSvnConfig,
             }}
             surface={{
-              isWorkbookMode, layout, panelProps,
-              baseRoleTitle, mineRoleTitle, baseVersionLabel, mineVersionLabel,
+              isWorkbookMode, binaryDiff, layout, panelProps,
+              baseRoleTitle, mineRoleTitle, baseVersionLabel, mineVersionLabel, fileName: displayFileName,
             }}
             textSurface={{
               textLayoutSnapshots: textLayoutSnapshotsRef.current,
@@ -1074,9 +1077,11 @@ export default function App() {
               workbookArtifactDiff={workbookArtifactDiff}
               workbookCellChangeSummary={activeWorkbookCellChangeSummary}
               workbookSections={workbookSections}
-              lineSelectionSummary={!isWorkbookMode ? textLineSelectionSummary : null}
-              showGotoShortcut={!(isWorkbookMode && workbookVisibilityModel.policy.mode === 'differences-only')}
-              showHunkNavigationShortcut={hunkNavigationEnabled}
+              binaryDiff={binaryDiff}
+              textEncoding={textEncoding}
+              lineSelectionSummary={!isWorkbookMode && !binaryDiff ? textLineSelectionSummary : null}
+              showGotoShortcut={!binaryDiff && !(isWorkbookMode && workbookVisibilityModel.policy.mode === 'differences-only')}
+              showHunkNavigationShortcut={!binaryDiff && hunkNavigationEnabled}
             />
           )}
 

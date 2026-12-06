@@ -1,7 +1,14 @@
 // src/components/StatsBar.tsx
 import { memo, useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import { useI18n } from '@/context/i18n';
-import type { TextDiffPresentation, TextLineSelectionSummary, WorkbookArtifactDiff, WorkbookCompareMode } from '@/types';
+import type {
+  BinaryDiffDescriptor,
+  TextDiffPresentation,
+  TextEncodingInfo,
+  TextLineSelectionSummary,
+  WorkbookArtifactDiff,
+  WorkbookCompareMode,
+} from '@/types';
 import { cssAlpha, cssVar } from '@/theme/cssUtils';
 import Tooltip from '@/components/shared/Tooltip';
 import PathTooltip from '@/components/shared/PathTooltip';
@@ -29,6 +36,8 @@ interface StatsBarProps {
   workbookArtifactDiff?: WorkbookArtifactDiff | null;
   workbookSections?: WorkbookSection[];
   workbookCellChangeSummary?: WorkbookCellChangeSummary | null;
+  binaryDiff?: BinaryDiffDescriptor | null;
+  textEncoding?: TextEncodingInfo | null;
   lineSelectionSummary?: TextLineSelectionSummary | null;
   showGotoShortcut?: boolean;
   showHunkNavigationShortcut?: boolean;
@@ -94,6 +103,8 @@ const StatsBar = memo(({
   workbookArtifactDiff = null,
   workbookSections = [],
   workbookCellChangeSummary = null,
+  binaryDiff = null,
+  textEncoding = null,
   lineSelectionSummary = null,
   showGotoShortcut = true,
   showHunkNavigationShortcut = true,
@@ -167,6 +178,16 @@ const StatsBar = memo(({
       resizeObserver?.disconnect();
     };
   }, []);
+
+  const encodingBadgeText = useMemo(() => {
+    if (isWorkbookMode || binaryDiff || !textEncoding) return null;
+    const baseEnc = textEncoding.baseEncoding;
+    const mineEnc = textEncoding.mineEncoding;
+    if (!baseEnc && !mineEnc) return null;
+    if (baseEnc && mineEnc && baseEnc !== mineEnc) return `${baseEnc} → ${mineEnc}`;
+    const single = mineEnc || baseEnc;
+    return single && single !== 'UTF-8' ? single : null;
+  }, [binaryDiff, isWorkbookMode, textEncoding]);
 
   const metric = (
     palette: DiffIndicatorCssPalette,
@@ -243,9 +264,46 @@ const StatsBar = memo(({
             ref={scrollRef}
             className={`flex-1 min-w-0 ${SCROLL_RAIL_CLASS}`}>
             <div className="inline-flex items-center gap-1.5 min-w-max pr-1">
-              {metric(addedPalette, `+${displayedStats.added}`, t('statsAdded'))}
-              {metric(deletedPalette, `-${displayedStats.removed}`, t('statsRemoved'))}
-              {metric(modifiedPalette, `~${displayedStats.modified}`, t('statsModified'))}
+              {!isWorkbookMode && binaryDiff ? (
+                <div
+                  className="app-stats-chip app-stats-chip--mode shrink-0"
+                  style={makeChipStyle({
+                    accent: binaryDiff.isIdentical ? cssVar('t2') : cssVar('acc2'),
+                    text: binaryDiff.isIdentical ? cssVar('t1') : cssVar('acc2'),
+                    border: binaryDiff.isIdentical ? cssAlpha('border2', '66') : cssAlpha('acc2', '70'),
+                    tint: binaryDiff.isIdentical ? cssAlpha('t2', '14') : cssAlpha('acc2', '18'),
+                    shadow: binaryDiff.isIdentical ? cssAlpha('border2', '44') : cssAlpha('acc2', '55'),
+                  })}>
+                  <Dot />
+                  <span className="app-stats-chip__label app-stats-chip__label--strong font-ui">
+                    {t('statsBinaryLabel')} · {binaryDiff.isIdentical ? t('statsBinaryIdentical') : t('statsBinaryDifferent')}
+                  </span>
+                </div>
+              ) : (
+                <>
+                  {metric(addedPalette, `+${displayedStats.added}`, t('statsAdded'))}
+                  {metric(deletedPalette, `-${displayedStats.removed}`, t('statsRemoved'))}
+                  {metric(modifiedPalette, `~${displayedStats.modified}`, t('statsModified'))}
+                </>
+              )}
+              {encodingBadgeText && (
+                <Tooltip content={`${t('statsEncodingLabel')}: ${encodingBadgeText}`} maxWidth={260}>
+                  <div
+                    className="app-stats-chip app-stats-chip--mode shrink-0"
+                    style={makeChipStyle({
+                      accent: cssVar('acc2'),
+                      text: cssVar('acc2'),
+                      border: cssAlpha('acc2', '60'),
+                      tint: cssAlpha('acc2', '14'),
+                      shadow: cssAlpha('acc2', '40'),
+                    })}>
+                    <Dot />
+                    <span className="app-stats-chip__label app-stats-chip__label--strong font-code">
+                      {encodingBadgeText}
+                    </span>
+                  </div>
+                </Tooltip>
+              )}
 
               {isWorkbookMode && (
                 <Tooltip

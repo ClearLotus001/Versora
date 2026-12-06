@@ -18,10 +18,15 @@ import {
   revisionPayloadCache,
 } from './state.js';
 import { resolveWorkingCopyPathForTarget } from './svnOperations.js';
+import { decodeBufferToFilePayload, readFileToDecodedPayload } from './textDecoding.js';
 import type { FilePayload, SvnRevisionInfo } from './types.js';
 
 function textPayload(content: string | null, readMs = 0, byteLength = 0): FilePayload {
   return { content, perf: { readMs, byteLength } };
+}
+
+export function createFilePayloadFromBuffer(buffer: Buffer, readMs = 0): FilePayload {
+  return decodeBufferToFilePayload(buffer, readMs);
 }
 
 /** Workbook files enter the native artifact pipeline before these text readers. */
@@ -39,9 +44,7 @@ export async function readFilePayload(filePath: string): Promise<FilePayload> {
     const cached = filePayloadCache.get(filePath);
     if (cached && cached.mtimeMs === stat.mtimeMs && cached.size === stat.size) return { ...cached.payload };
 
-    const start = performance.now();
-    const content = await fs.promises.readFile(filePath, 'utf-8');
-    const payload = textPayload(content, performance.now() - start, Buffer.byteLength(content, 'utf-8'));
+    const payload = await readFileToDecodedPayload(filePath, stat.size);
     if (getSessionCacheGeneration() === cacheGeneration) rememberCacheEntry(filePayloadCache, filePath, {
       mtimeMs: stat.mtimeMs, size: stat.size, payload, memoryBytes: estimatePayloadMemoryBytes(payload),
     }, FILE_PAYLOAD_CACHE_LIMIT, FILE_PAYLOAD_CACHE_MAX_BYTES);
@@ -83,6 +86,7 @@ export async function readRevisionPayload(source: SvnRevisionInfo, target: strin
     mode: 'svn-cat', sourceId: source.id, revision: source.revision,
     normalizedRevision: normalizeRevisionNumber(source.revision), target, peggedTarget, fileName,
   });
+  const start = performance.now();
   const result = await runSvnBuffer(['cat', '-r', normalizeRevisionNumber(source.revision), peggedTarget]);
   if (!result.ok) {
     const message = result.stderr.trim() || 'svn cat failed';
@@ -92,7 +96,7 @@ export async function readRevisionPayload(source: SvnRevisionInfo, target: strin
     throw new Error(electronT('filePayloadReadRevisionError', { revision: source.revision, message }));
   }
 
-  const payload = textPayload(result.stdout.toString('utf-8'), 0, result.stdout.length);
+  const payload = decodeBufferToFilePayload(result.stdout, performance.now() - start);
   if (getSessionCacheGeneration() === cacheGeneration) rememberCacheEntry(revisionPayloadCache, revisionCacheKey, {
     payload, memoryBytes: estimatePayloadMemoryBytes(payload),
   }, REVISION_PAYLOAD_CACHE_LIMIT, REVISION_PAYLOAD_CACHE_MAX_BYTES);

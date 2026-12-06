@@ -154,6 +154,191 @@ interface ToolbarProps {
   onInstallUpdate: () => void;
 }
 
+interface ToolbarButtonProps {
+  active?: boolean;
+  pressed?: boolean | undefined;
+  onClick: () => void;
+  children: React.ReactNode;
+  tooltip?: string;
+  compact?: boolean;
+  disabled?: boolean;
+  testId?: string | undefined;
+  standalone?: boolean;
+  responsiveMode: 'tight' | 'compact' | 'condensed' | 'regular';
+  noDragStyle?: CSSProperties | undefined;
+}
+
+const ToolbarButton = memo(({
+  active = false,
+  pressed,
+  onClick,
+  children,
+  tooltip = '',
+  compact = false,
+  disabled = false,
+  testId,
+  standalone = false,
+  responsiveMode,
+  noDragStyle,
+}: ToolbarButtonProps) => {
+  const button = (
+    <button
+      type="button"
+      onClick={onClick}
+      disabled={disabled}
+      aria-pressed={pressed}
+      data-testid={testId}
+      aria-label={tooltip || undefined}
+      className={`
+        app-toolbar__button
+        ${standalone ? 'app-toolbar__control-surface' : ''}
+        inline-flex items-center justify-center gap-1.5
+        h-8 text-[13px] font-ui font-semibold
+        ${standalone ? 'rounded-[10px]' : 'rounded-lg'}
+        whitespace-nowrap leading-none
+        transition-all duration-150
+        ${responsiveMode === 'tight' ? 'px-1.5 min-w-7' : compact
+          ? (standalone ? 'px-2 min-w-8' : 'px-2 min-w-7')
+          : 'px-2.5'
+        }
+        ${active
+          ? 'bg-[var(--accent)]/[0.13] border border-[var(--accent)]/40 text-accent'
+          : (standalone ? 'bg-bg-surface-hover border border-border-default text-text-title' : 'bg-transparent border border-transparent text-text-title')
+        }
+        ${disabled
+          ? 'opacity-45 cursor-not-allowed'
+          : 'cursor-pointer hover:bg-bg-elevated hover:border-border-strong hover:shadow-sm'
+        }
+        ${standalone && !disabled ? 'hover:-translate-y-px' : ''}
+      `}
+      style={{
+        ...(active ? { boxShadow: 'inset 0 -2px 0 var(--acc2)' } : {}),
+        ...noDragStyle,
+      }}>
+      {children}
+    </button>
+  );
+  return tooltip ? <Tooltip content={tooltip} anchorStyle={noDragStyle}>{button}</Tooltip> : button;
+});
+
+interface ToolbarGroupProps {
+  children: React.ReactNode;
+  ariaLabel?: string | undefined;
+  plain?: boolean;
+  responsiveMode: 'tight' | 'compact' | 'condensed' | 'regular';
+  noDragStyle?: CSSProperties | undefined;
+}
+
+const ToolbarGroup = memo(({
+  children,
+  ariaLabel,
+  plain = false,
+  responsiveMode,
+  noDragStyle,
+}: ToolbarGroupProps) => (
+  <div
+    role="group"
+    aria-label={ariaLabel}
+    className={`
+      flex items-center shrink-0
+      ${plain
+        ? (responsiveMode === 'tight' ? 'gap-1' : 'gap-1.5')
+        : `app-toolbar__group rounded-xl bg-bg-surface-hover border border-border-default ${responsiveMode === 'tight' ? 'gap-0.5 p-0' : 'gap-0.5 p-0.5'}`}
+    `}
+    style={noDragStyle}>
+    {children}
+  </div>
+));
+
+interface ToolbarThemeMenuProps {
+  themeMenuRef: React.RefObject<HTMLDivElement | null>;
+  themeKey: ThemeKey;
+  themeMenuOpen: boolean;
+  setThemeMenuOpen: React.Dispatch<React.SetStateAction<boolean>>;
+  setThemeKey: (k: ThemeKey) => void;
+  getThemeLabel: (k: ThemeKey) => string;
+  showThemeLabel: boolean;
+  responsiveMode: 'tight' | 'compact' | 'condensed' | 'regular';
+  noDragStyle?: CSSProperties | undefined;
+}
+
+const ToolbarThemeMenu = memo(({
+  themeMenuRef,
+  themeKey,
+  themeMenuOpen,
+  setThemeMenuOpen,
+  setThemeKey,
+  getThemeLabel,
+  showThemeLabel,
+  responsiveMode,
+  noDragStyle,
+}: ToolbarThemeMenuProps) => (
+  <div ref={themeMenuRef} className="relative" style={noDragStyle}>
+    <Tooltip content={getThemeLabel(themeKey)} anchorStyle={noDragStyle}>
+      <button
+        type="button"
+        aria-haspopup="menu"
+        aria-expanded={themeMenuOpen}
+        onClick={() => setThemeMenuOpen((open) => !open)}
+        className="
+          app-toolbar__theme-button app-toolbar__control-surface
+          h-8 rounded-[10px] border border-border-default
+          bg-bg-surface-hover text-text-title
+          font-ui text-[13px] font-semibold
+          inline-flex items-center gap-2 cursor-pointer whitespace-nowrap
+          transition-all duration-150
+          hover:-translate-y-px hover:border-border-strong hover:shadow-sm
+        "
+        style={{
+          padding: showThemeLabel ? '0 10px 0 12px' : (responsiveMode === 'tight' ? '0 6px' : '0 10px'),
+          ...noDragStyle,
+        }}>
+        <ThemeSwatch theme={themeKey} />
+        {showThemeLabel && <span>{getThemeLabel(themeKey)}</span>}
+        <Icon name="chevronDown" size={12} />
+      </button>
+    </Tooltip>
+    {themeMenuOpen && (
+      <div
+        role="menu"
+        className="
+          absolute top-[calc(100%+8px)] right-0 min-w-[176px] p-1.5
+          rounded-[14px] border border-border-default
+          bg-bg-surface-solid shadow-xl
+          flex flex-col gap-1 z-[80]
+        "
+        style={noDragStyle}>
+        {THEME_KEYS.map((k) => {
+          const active = themeKey === k;
+          return (
+            <button
+              key={k}
+              type="button"
+              role="menuitemradio"
+              aria-checked={active}
+              onClick={() => { setThemeKey(k); setThemeMenuOpen(false); }}
+              className={`
+                h-[34px] px-3 rounded-[10px] border
+                font-ui text-[13px]
+                flex items-center justify-between gap-2.5
+                cursor-pointer text-left
+                transition-all duration-150
+                ${active
+                  ? 'border-[var(--accent)]/25 bg-[var(--accent)]/[0.08] text-accent font-bold'
+                  : 'border-transparent bg-transparent text-text-title font-semibold hover:bg-bg-surface-hover'
+                }
+              `}
+              style={noDragStyle}>
+              <span>{getThemeLabel(k)}</span>
+              <ThemeSwatch theme={k} active={active} />
+            </button>
+          );
+        })}
+      </div>
+    )}
+  </div>
+));
+
 const Toolbar = memo((props: ToolbarProps) => {
   const {
     isHome = false,
@@ -175,7 +360,10 @@ const Toolbar = memo((props: ToolbarProps) => {
   const { getThemeLabel, getLocaleLabel, getNextLocale, setLocale, t } = useI18n();
   const showGotoAction = !(isWorkbookMode && workbookContentFiltered);
   const nextLocale = getNextLocale();
-  const noDragStyle = (isElectron ? { WebkitAppRegion: 'no-drag' as const } : undefined) as CSSProperties | undefined;
+  const noDragStyle = useMemo<CSSProperties | undefined>(
+    () => (isElectron ? ({ WebkitAppRegion: 'no-drag' as const } as CSSProperties) : undefined),
+    [isElectron],
+  );
   const noDragAnchorStyle = noDragStyle;
   const rootRef = useRef<HTMLDivElement | null>(null);
   const leftRef = useRef<HTMLDivElement | null>(null);
@@ -205,13 +393,15 @@ const Toolbar = memo((props: ToolbarProps) => {
       setThemeMenuOpen(false);
     };
     const handleKeyDown = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') setThemeMenuOpen(false);
+      if (event.key !== 'Escape') return;
+      event.stopPropagation();
+      setThemeMenuOpen(false);
     };
     window.addEventListener('mousedown', handlePointerDown);
-    window.addEventListener('keydown', handleKeyDown);
+    window.addEventListener('keydown', handleKeyDown, true);
     return () => {
       window.removeEventListener('mousedown', handlePointerDown);
-      window.removeEventListener('keydown', handleKeyDown);
+      window.removeEventListener('keydown', handleKeyDown, true);
     };
   }, [themeMenuOpen]);
 
@@ -265,136 +455,7 @@ const Toolbar = memo((props: ToolbarProps) => {
     observer.observe(left);
     for (const child of left.children) observer.observe(child);
     return () => observer.disconnect();
-  });
-
-  const Btn = ({
-    active = false, pressed, onClick, children, tooltip = '', compact = false, disabled = false, testId, standalone = false,
-  }: {
-    active?: boolean; pressed?: boolean; onClick: () => void; children: React.ReactNode;
-    tooltip?: string; compact?: boolean; disabled?: boolean;
-    testId?: string; standalone?: boolean;
-  }) => {
-    const button = (
-      <button
-        type="button"
-        onClick={onClick}
-        disabled={disabled}
-        aria-pressed={pressed}
-        data-testid={testId}
-        aria-label={tooltip || undefined}
-        className={`
-          app-toolbar__button
-          ${standalone ? 'app-toolbar__control-surface' : ''}
-          inline-flex items-center justify-center gap-1.5
-          h-8 text-[13px] font-ui font-semibold
-          ${standalone ? 'rounded-[10px]' : 'rounded-lg'}
-          whitespace-nowrap leading-none
-          transition-all duration-150
-          ${responsiveMode === 'tight' ? 'px-1.5 min-w-7' : compact
-            ? (standalone ? 'px-2 min-w-8' : 'px-2 min-w-7')
-            : 'px-2.5'
-          }
-          ${active
-            ? 'bg-[var(--accent)]/[0.13] border border-[var(--accent)]/40 text-accent'
-            : (standalone ? 'bg-bg-surface-hover border border-border-default text-text-title' : 'bg-transparent border border-transparent text-text-title')
-          }
-          ${disabled
-            ? 'opacity-45 cursor-not-allowed'
-            : 'cursor-pointer hover:bg-bg-elevated hover:border-border-strong hover:shadow-sm'
-          }
-          ${standalone && !disabled ? 'hover:-translate-y-px' : ''}
-        `}
-        style={{
-          ...(active ? { boxShadow: 'inset 0 -2px 0 var(--acc2)' } : {}),
-          ...noDragStyle,
-        }}>
-        {children}
-      </button>
-    );
-    return tooltip ? <Tooltip content={tooltip} anchorStyle={noDragAnchorStyle}>{button}</Tooltip> : button;
-  };
-
-  const Group = ({ children, ariaLabel, plain = false }: { children: React.ReactNode; ariaLabel?: string; plain?: boolean }) => (
-    <div
-      role="group"
-      aria-label={ariaLabel}
-      className={`
-        flex items-center shrink-0
-        ${plain
-          ? (responsiveMode === 'tight' ? 'gap-1' : 'gap-1.5')
-          : `app-toolbar__group rounded-xl bg-bg-surface-hover border border-border-default ${responsiveMode === 'tight' ? 'gap-0.5 p-0' : 'gap-0.5 p-0.5'}`}
-      `}
-      style={noDragStyle}>
-      {children}
-    </div>
-  );
-
-  const ThemeMenu = () => (
-    <div ref={themeMenuRef} className="relative" style={noDragStyle}>
-      <Tooltip content={getThemeLabel(themeKey)} anchorStyle={noDragAnchorStyle}>
-        <button
-          type="button"
-          aria-haspopup="menu"
-          aria-expanded={themeMenuOpen}
-          onClick={() => setThemeMenuOpen((open) => !open)}
-          className="
-            app-toolbar__theme-button app-toolbar__control-surface
-            h-8 rounded-[10px] border border-border-default
-            bg-bg-surface-hover text-text-title
-            font-ui text-[13px] font-semibold
-            inline-flex items-center gap-2 cursor-pointer whitespace-nowrap
-            transition-all duration-150
-            hover:-translate-y-px hover:border-border-strong hover:shadow-sm
-          "
-          style={{
-            padding: showThemeLabel ? '0 10px 0 12px' : (responsiveMode === 'tight' ? '0 6px' : '0 10px'),
-            ...noDragStyle,
-          }}>
-          <ThemeSwatch theme={themeKey} />
-          {showThemeLabel && <span>{getThemeLabel(themeKey)}</span>}
-          <Icon name="chevronDown" size={12} />
-        </button>
-      </Tooltip>
-      {themeMenuOpen && (
-        <div
-          role="menu"
-          className="
-            absolute top-[calc(100%+8px)] right-0 min-w-[176px] p-1.5
-            rounded-[14px] border border-border-default
-            bg-bg-surface-solid shadow-xl
-            flex flex-col gap-1 z-[80]
-          "
-          style={noDragStyle}>
-          {THEME_KEYS.map((k) => {
-            const active = themeKey === k;
-            return (
-              <button
-                key={k}
-                type="button"
-                role="menuitemradio"
-                aria-checked={active}
-                onClick={() => { setThemeKey(k); setThemeMenuOpen(false); }}
-                className={`
-                  h-[34px] px-3 rounded-[10px] border
-                  font-ui text-[13px]
-                  flex items-center justify-between gap-2.5
-                  cursor-pointer text-left
-                  transition-all duration-150
-                  ${active
-                    ? 'border-[var(--accent)]/25 bg-[var(--accent)]/[0.08] text-accent font-bold'
-                    : 'border-transparent bg-transparent text-text-title font-semibold hover:bg-bg-surface-hover'
-                  }
-                `}
-                style={noDragStyle}>
-                <span>{getThemeLabel(k)}</span>
-                <ThemeSwatch theme={k} active={active} />
-              </button>
-            );
-          })}
-        </div>
-      )}
-    </div>
-  );
+  }, [isHome, showDiffControls, showDiffTypeFilter, showHunkNavigation, showGotoAction, responsiveMode, isWorkbookMode, fileName, hunkTargetLabel]);
 
   return (
     <div
@@ -421,51 +482,53 @@ const Toolbar = memo((props: ToolbarProps) => {
         )}
 
         {showDiffControls && (
-          <Group ariaLabel={t('toolbarHomeTitle')}>
-            <Btn onClick={onHome} tooltip={t('toolbarHomeTitle')} testId="toolbar-home">
+          <ToolbarGroup ariaLabel={t('toolbarHomeTitle')} responsiveMode={responsiveMode} noDragStyle={noDragStyle}>
+            <ToolbarButton onClick={onHome} tooltip={t('toolbarHomeTitle')} testId="toolbar-home" responsiveMode={responsiveMode} noDragStyle={noDragStyle}>
               <Icon name="home" />
               {showFileActionText && <span>{t('toolbarHomeLabel')}</span>}
-            </Btn>
-          </Group>
+            </ToolbarButton>
+          </ToolbarGroup>
         )}
 
         {showDiffControls && isElectron && Boolean(fileName) && (
-          <Group ariaLabel={fileActionTooltip}>
-            <Btn onClick={onPickFile} tooltip={fileActionTooltip} testId="toolbar-pick-file">
+          <ToolbarGroup ariaLabel={fileActionTooltip} responsiveMode={responsiveMode} noDragStyle={noDragStyle}>
+            <ToolbarButton onClick={onPickFile} tooltip={fileActionTooltip} testId="toolbar-pick-file" responsiveMode={responsiveMode} noDragStyle={noDragStyle}>
               <Icon name="file" />
               {showFileActionText && <span>{fileActionLabel}</span>}
-            </Btn>
-          </Group>
+            </ToolbarButton>
+          </ToolbarGroup>
         )}
 
         {/* Layout group */}
         {showDiffControls && (
-          <Group ariaLabel={t(getLayoutLabelKey(layout, isWorkbookMode))}>
+          <ToolbarGroup ariaLabel={t(getLayoutLabelKey(layout, isWorkbookMode))} responsiveMode={responsiveMode} noDragStyle={noDragStyle}>
             {LAYOUT_OPTIONS.map((option) => {
               const labelKey = getLayoutLabelKey(option.id, isWorkbookMode);
               const iconName = getLayoutIconName(option.id, isWorkbookMode);
               return (
-                <Btn
+                <ToolbarButton
                   key={option.id}
                   active={layout === option.id}
                   pressed={layout === option.id}
                   onClick={() => setLayout(option.id)}
                   tooltip={t(labelKey)}
-                  testId={`toolbar-layout-${option.id}`}>
+                  testId={`toolbar-layout-${option.id}`}
+                  responsiveMode={responsiveMode}
+                  noDragStyle={noDragStyle}>
                   <Icon name={iconName} />
                   {showLayoutText && <span>{t(labelKey)}</span>}
-                </Btn>
+                </ToolbarButton>
               );
             })}
-          </Group>
+          </ToolbarGroup>
         )}
 
         {/* Hunk navigation */}
         {showDiffControls && showHunkNavigation && (
-          <Group ariaLabel={t('toolbarNextHunkTitle')}>
-          <Btn onClick={onPrev} tooltip={t('toolbarPrevHunkTitle')} compact>
+          <ToolbarGroup ariaLabel={t('toolbarNextHunkTitle')} responsiveMode={responsiveMode} noDragStyle={noDragStyle}>
+          <ToolbarButton onClick={onPrev} tooltip={t('toolbarPrevHunkTitle')} compact responsiveMode={responsiveMode} noDragStyle={noDragStyle}>
             <Icon name="prev" />
-          </Btn>
+          </ToolbarButton>
           <span
             className="text-[13px] text-text-primary font-code min-w-[42px] text-center leading-none"
             style={noDragStyle}>
@@ -489,40 +552,42 @@ const Toolbar = memo((props: ToolbarProps) => {
               </span>
             </Tooltip>
           )}
-          <Btn onClick={onNext} tooltip={t('toolbarNextHunkTitle')} compact>
+          <ToolbarButton onClick={onNext} tooltip={t('toolbarNextHunkTitle')} compact responsiveMode={responsiveMode} noDragStyle={noDragStyle}>
             <Icon name="next" />
-          </Btn>
-          </Group>
+          </ToolbarButton>
+          </ToolbarGroup>
         )}
 
         {/* Search & Goto */}
         {showDiffControls && (
-          <Group ariaLabel={t('toolbarSearchTitle')}>
-          <Btn active={showSearch} pressed={showSearch} onClick={() => setShowSearch(v => !v)} tooltip={t('toolbarSearchTitle')}>
+          <ToolbarGroup ariaLabel={t('toolbarSearchTitle')} responsiveMode={responsiveMode} noDragStyle={noDragStyle}>
+          <ToolbarButton active={showSearch} pressed={showSearch} onClick={() => setShowSearch(v => !v)} tooltip={t('toolbarSearchTitle')} responsiveMode={responsiveMode} noDragStyle={noDragStyle}>
             <Icon name="search" />
             {showActionText && <span>{t('toolbarSearchLabel')}</span>}
-          </Btn>
+          </ToolbarButton>
           {showGotoAction && (
-            <Btn onClick={onGoto} tooltip={t('toolbarGotoTitle')}>
+            <ToolbarButton onClick={onGoto} tooltip={t('toolbarGotoTitle')} responsiveMode={responsiveMode} noDragStyle={noDragStyle}>
               <Icon name="goto" />
               {showActionText && <span>{t('toolbarGotoLabel')}</span>}
-            </Btn>
+            </ToolbarButton>
           )}
-          </Group>
+          </ToolbarGroup>
         )}
 
         {showDiffControls && isWorkbookMode && (
-          <Group ariaLabel={t('toolbarDiffOnlyTitle')}>
-            <Btn
+          <ToolbarGroup ariaLabel={t('toolbarDiffOnlyTitle')} responsiveMode={responsiveMode} noDragStyle={noDragStyle}>
+            <ToolbarButton
               active={showOnlyDifferences}
               pressed={showOnlyDifferences}
               onClick={() => setShowOnlyDifferences((value) => !value)}
               tooltip={t('toolbarDiffOnlyQuickTitle')}
-              testId="toolbar-diff-only">
+              testId="toolbar-diff-only"
+              responsiveMode={responsiveMode}
+              noDragStyle={noDragStyle}>
               <Icon name="diffOnly" />
               {showActionText && <span>{t('toolbarDiffOnlyQuickLabel')}</span>}
-            </Btn>
-          </Group>
+            </ToolbarButton>
+          </ToolbarGroup>
         )}
 
         {showDiffControls && showDiffTypeFilter && (
@@ -565,41 +630,51 @@ const Toolbar = memo((props: ToolbarProps) => {
       {/* ── Right Section ── */}
       <div className={`flex items-center justify-end content-center flex-nowrap ${responsiveMode === 'tight' ? 'gap-1 ml-1' : 'gap-1.5 ml-2'} flex-none`} style={noDragStyle}>
         {updateAction && (
-          <Btn standalone active={updateAction.active} onClick={updateAction.onClick} tooltip={updateState?.errorMessage || updateAction.label} disabled={updateAction.disabled}>
+          <ToolbarButton standalone active={updateAction.active} onClick={updateAction.onClick} tooltip={updateState?.errorMessage || updateAction.label} disabled={updateAction.disabled} responsiveMode={responsiveMode} noDragStyle={noDragStyle}>
             <Icon name={updateAction.icon} />
             {showUpdateLabel && <span>{updateAction.label}</span>}
-          </Btn>
+          </ToolbarButton>
         )}
 
-        <Group plain ariaLabel={t('toolbarLanguageTitle')}>
-          <Btn standalone onClick={() => setLocale(nextLocale)} tooltip={t('toolbarLanguageTitle')}>
+        <ToolbarGroup plain ariaLabel={t('toolbarLanguageTitle')} responsiveMode={responsiveMode} noDragStyle={noDragStyle}>
+          <ToolbarButton standalone onClick={() => setLocale(nextLocale)} tooltip={t('toolbarLanguageTitle')} responsiveMode={responsiveMode} noDragStyle={noDragStyle}>
             <Icon name="language" />
             {showLanguageText && (
               <span>{getLocaleLabel(nextLocale)}</span>
             )}
-          </Btn>
-          <Btn standalone onClick={onAbout} tooltip={t('toolbarAboutTitle')} compact>
+          </ToolbarButton>
+          <ToolbarButton standalone onClick={onAbout} tooltip={t('toolbarAboutTitle')} compact responsiveMode={responsiveMode} noDragStyle={noDragStyle}>
             <Icon name="info" />
-          </Btn>
-          <Btn standalone onClick={onHelp} tooltip={t('toolbarShortcutsTitle')} compact>
+          </ToolbarButton>
+          <ToolbarButton standalone onClick={onHelp} tooltip={t('toolbarShortcutsTitle')} compact responsiveMode={responsiveMode} noDragStyle={noDragStyle}>
             <Icon name="help" />
-          </Btn>
-        </Group>
+          </ToolbarButton>
+        </ToolbarGroup>
 
-        <ThemeMenu />
+        <ToolbarThemeMenu
+          themeMenuRef={themeMenuRef}
+          themeKey={themeKey}
+          themeMenuOpen={themeMenuOpen}
+          setThemeMenuOpen={setThemeMenuOpen}
+          setThemeKey={setThemeKey}
+          getThemeLabel={getThemeLabel}
+          showThemeLabel={showThemeLabel}
+          responsiveMode={responsiveMode}
+          noDragStyle={noDragStyle}
+        />
 
         {isElectron && !usesNativeWindowControls && (
-          <Group plain>
-            <Btn standalone onClick={() => window.versora!.windowMinimize()} tooltip={t('toolbarWindowMinimizeTitle')} compact>
+          <ToolbarGroup plain responsiveMode={responsiveMode} noDragStyle={noDragStyle}>
+            <ToolbarButton standalone onClick={() => window.versora!.windowMinimize()} tooltip={t('toolbarWindowMinimizeTitle')} compact responsiveMode={responsiveMode} noDragStyle={noDragStyle}>
               <Icon name="windowMinimize" />
-            </Btn>
-            <Btn standalone onClick={() => window.versora!.windowMaximize()} tooltip={windowMaximizeTooltip} compact>
+            </ToolbarButton>
+            <ToolbarButton standalone onClick={() => window.versora!.windowMaximize()} tooltip={windowMaximizeTooltip} compact responsiveMode={responsiveMode} noDragStyle={noDragStyle}>
               <Icon name={isWindowMaximized ? 'windowRestore' : 'windowMaximize'} />
-            </Btn>
-            <Btn standalone onClick={() => window.versora!.windowClose()} tooltip={t('toolbarWindowCloseTitle')} compact>
+            </ToolbarButton>
+            <ToolbarButton standalone onClick={() => window.versora!.windowClose()} tooltip={t('toolbarWindowCloseTitle')} compact responsiveMode={responsiveMode} noDragStyle={noDragStyle}>
               <Icon name="windowClose" />
-            </Btn>
-          </Group>
+            </ToolbarButton>
+          </ToolbarGroup>
         )}
       </div>
     </div>

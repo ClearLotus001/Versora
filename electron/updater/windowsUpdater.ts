@@ -126,6 +126,7 @@ export class WindowsUpdater implements PlatformUpdater {
 
     const manual = options.manual ?? false;
     if (this.checkPromise) {
+      if (manual) this.lastCheckWasManual = true;
       return this.checkPromise;
     }
 
@@ -161,7 +162,7 @@ export class WindowsUpdater implements PlatformUpdater {
     if (this.downloadPromise) {
       return this.downloadPromise;
     }
-    if (this.state.status !== 'available' && this.state.status !== 'error') {
+    if ((this.state.status !== 'available' && this.state.status !== 'error') || !this.state.availableVersion) {
       return;
     }
 

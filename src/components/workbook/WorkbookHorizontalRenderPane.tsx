@@ -132,7 +132,7 @@ export default function WorkbookHorizontalRenderPane({
                 background: cssVar('bg1'),
                   borderRadius: 12,
                   boxShadow: isFrozenRowsPaneHovered
-                    ? `inset 0 0 0 1px ${cssVar('acc')}, 0 0 0 1px ${cssVar('acc')}22`
+                    ? `inset 0 0 0 1px ${cssVar('acc')}, 0 0 0 1px color-mix(in srgb, ${cssVar('acc')} 14%, transparent)`
                     : `inset 0 0 0 1px ${cssVar('border')}`,
                 }}>
                 {showFrozenRowsStatusBadge && (

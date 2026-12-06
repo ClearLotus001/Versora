@@ -278,25 +278,32 @@ const MiniMap = memo(({ segments, scrollRef, contentHeight }: MiniMapProps) => {
   useEffect(() => {
     const cont = contRef.current;
     if (!cont) return;
+    const scroller = scrollRef.current;
     const updateHeight = () => {
-      const nextHeight = Math.max(1, cont.clientHeight || 400);
+      const nextHeight = resolveMiniMapTrackHeight(
+        cont.clientHeight || 400,
+        scroller?.clientHeight ?? (cont.clientHeight || 400),
+      );
       setContHeight((prev) => (prev === nextHeight ? prev : nextHeight));
     };
     const ro = new ResizeObserver(() => updateHeight());
     ro.observe(cont);
+    if (scroller) ro.observe(scroller);
     updateHeight();
     return () => ro.disconnect();
-  }, []);
+  }, [scrollRef]);
 
   useEffect(() => {
     const canvas = canvasRef.current;
     if (!canvas) return;
     const W = WIDTH;
     const H = contHeight;
-    canvas.width = W;
-    canvas.height = H;
+    const dpr = typeof window === 'undefined' ? 1 : Math.min(window.devicePixelRatio || 1, 2);
+    canvas.width = Math.max(1, Math.round(W * dpr));
+    canvas.height = Math.max(1, Math.round(H * dpr));
     const ctx = canvas.getContext('2d');
     if (!ctx) return;
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     ctx.clearRect(0, 0, W, H);
     ctx.fillStyle = T.bg3;
     ctx.fillRect(0, 0, W, H);
@@ -309,22 +316,51 @@ const MiniMap = memo(({ segments, scrollRef, contentHeight }: MiniMapProps) => {
     const scale = H / total;
 
     let offset = 0;
+    let pendingPaint: {
+      y: number;
+      endY: number;
+      tone: MiniMapLineTone;
+      tones: readonly MiniMapPaintTone[] | undefined;
+      tonesKey: string;
+    } | null = null;
+    const flushPendingPaint = () => {
+      if (!pendingPaint) return;
+      const runHeight = Math.max(1, pendingPaint.endY - pendingPaint.y);
+      ctx.fillStyle = applyMiniMapTonePaint(ctx, 0, pendingPaint.y, W, runHeight, pendingPaint.tone, pendingPaint.tones, T);
+      if (normalizeMiniMapPaintTones(pendingPaint.tones, pendingPaint.tone).length <= 1) {
+        ctx.fillRect(0, pendingPaint.y, W, runHeight);
+      }
+      pendingPaint = null;
+    };
+
     resolvedSegments.forEach((segment) => {
       const y = Math.floor(offset * scale);
       const h = Math.max(1, Math.ceil(segment.height * scale));
       const tone = segment.tone;
       if (tone !== 'equal') {
-        ctx.fillStyle = applyMiniMapTonePaint(ctx, 0, y, W, h, tone, segment.tones, T);
-        if (normalizeMiniMapPaintTones(segment.tones, tone).length <= 1) {
-          ctx.fillRect(0, y, W, h);
+        const tonesKey = (segment.tones ?? []).join(',');
+        if (
+          pendingPaint
+          && pendingPaint.tone === tone
+          && pendingPaint.tonesKey === tonesKey
+          && y <= pendingPaint.endY
+        ) {
+          pendingPaint.endY = Math.max(pendingPaint.endY, y + h);
+        } else {
+          flushPendingPaint();
+          pendingPaint = { y, endY: y + h, tone, tones: segment.tones, tonesKey };
         }
+      } else {
+        flushPendingPaint();
       }
       if (segment.searchHit) {
+        flushPendingPaint();
         ctx.fillStyle = T.searchHl;
         ctx.fillRect(W - SEARCH_MARKER_WIDTH, y, SEARCH_MARKER_WIDTH, Math.max(2, h));
       }
       offset += segment.height;
     });
+    flushPendingPaint();
   }, [contentHeight, contHeight, segments, T]);
 
   useEffect(() => {
@@ -333,12 +369,13 @@ const MiniMap = memo(({ segments, scrollRef, contentHeight }: MiniMapProps) => {
 
     const W = WIDTH;
     const H = contHeight;
-    canvas.width = W;
-    canvas.height = H;
+    const dpr = typeof window === 'undefined' ? 1 : Math.min(window.devicePixelRatio || 1, 2);
+    canvas.width = Math.max(1, Math.round(W * dpr));
+    canvas.height = Math.max(1, Math.round(H * dpr));
 
     const ctx = canvas.getContext('2d');
     if (!ctx) return;
-
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     ctx.clearRect(0, 0, W, H);
 
     const markers = buildMiniMapDiffMarkers(segments, contentHeight, H);
@@ -511,8 +548,8 @@ const MiniMap = memo(({ segments, scrollRef, contentHeight }: MiniMapProps) => {
       style={{ width: WIDTH, background: T.bg1 }}>
       <canvas
         ref={canvasRef}
-        className="absolute top-0 left-0 w-full h-full"
-        style={{ imageRendering: 'pixelated', zIndex: 0 }}
+        className="absolute top-0 left-0 w-full"
+        style={{ height: contHeight, imageRendering: 'pixelated', zIndex: 0 }}
       />
       <div
         ref={viewportRef}
@@ -535,8 +572,8 @@ const MiniMap = memo(({ segments, scrollRef, contentHeight }: MiniMapProps) => {
       />
       <canvas
         ref={overlayCanvasRef}
-        className="absolute top-0 left-0 w-full h-full pointer-events-none"
-        style={{ imageRendering: 'pixelated', zIndex: 1 }}
+        className="absolute top-0 left-0 w-full pointer-events-none"
+        style={{ height: contHeight, imageRendering: 'pixelated', zIndex: 1 }}
       />
     </div>
   );

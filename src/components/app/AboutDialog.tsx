@@ -108,7 +108,7 @@ const AboutDialog = memo(({
       titleId="about-dialog-title"
       descriptionId="about-dialog-description"
       onClose={onClose}
-      className="w-[500px] max-w-[calc(100vw-32px)] bg-bg-surface-solid border border-border-strong rounded-[18px] p-[20px_22px] shadow-2xl font-ui">
+      className="w-[500px] max-w-[calc(100vw-32px)] max-h-[calc(100vh-48px)] overflow-x-hidden overflow-y-auto bg-bg-surface-solid border border-border-strong rounded-[18px] p-[20px_22px] shadow-2xl font-ui">
       <div className="flex items-start justify-between gap-3">
         <div>
           <h2 id="about-dialog-title" className="m-0 text-[15px] font-bold text-text-title">{t('aboutTitle')}</h2>

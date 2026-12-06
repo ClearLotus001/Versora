@@ -20,7 +20,7 @@ function appendEqual(acc: Accumulator, base: string, mine: string, baseNo: numbe
   acc.splitRowDescriptors.push({ leftLineIdx: lineIdx, rightLineIdx: lineIdx, lineIdx, lineIdxs: [lineIdx] });
 }
 
-function appendChange(acc: Accumulator, deleted: string[], added: string[], bi: number, mi: number, budget: TextCharDiffBudget) {
+function appendChange(acc: Accumulator, deleted: string[], added: string[], bi: number, mi: number, budget: TextCharDiffBudget, context: string) {
   const delSpans = Array.from({ length: deleted.length }, () => null as DiffLine['baseCharSpans']);
   const addSpans = Array.from({ length: added.length }, () => null as DiffLine['mineCharSpans']);
   const deleteStart = acc.diffLines.length, addStart = deleteStart + deleted.length;
@@ -32,7 +32,7 @@ function appendChange(acc: Accumulator, deleted: string[], added: string[], bi: 
       acc.replacementPairs.push({ lineIdx: leftIdx!, pairedLineIdx: rightIdx! }, { lineIdx: rightIdx!, pairedLineIdx: leftIdx! });
       acc.stats.chg += 1;
       const left = deleted[pair.deleteIndex]!, right = added[pair.addIndex]!;
-      if (shouldComputeTextCharDiff(left, right, replacementIndex, budget)) {
+      if (context !== 'fallback' && shouldComputeTextCharDiff(left, right, replacementIndex, budget)) {
         const diff = computeCharDiff(left, right);
         if (diff) { delSpans[pair.deleteIndex] = diff.baseSpans; addSpans[pair.addIndex] = diff.mineSpans; }
       }
@@ -53,7 +53,7 @@ export function prepareTextDiffAnalysis(baseText: string, mineText: string): Pre
   const acc = createAccumulator();
   buildTextLineDiff(baseText, mineText, {
     appendEqual: (base, mine, baseNo, mineNo) => appendEqual(acc, base, mine, baseNo, mineNo),
-    appendChangeBlock: (deleted, added, bi, mi, budget) => appendChange(acc, deleted, added, bi, mi, budget),
+    appendChangeBlock: (deleted, added, bi, mi, budget, context) => appendChange(acc, deleted, added, bi, mi, budget, context),
   });
   return { ...acc, perf: { diffMs: performance.now() - started } };
 }

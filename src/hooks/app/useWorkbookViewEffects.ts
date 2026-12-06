@@ -193,6 +193,7 @@ export default function useWorkbookViewEffects({
   ]);
 
   useEffect(() => {
+    void guidedPulseNonce;
     if (preserveRestoredNavigation) return;
     if (isWorkbookMode) {
       if (activeWorkbookDiffRegion) {
@@ -229,6 +230,7 @@ export default function useWorkbookViewEffects({
   }, [
     activeWorkbookDiffRegion,
     activeWorkbookTargetCell,
+    guidedPulseNonce,
     hunkIdx,
     hunks,
     isWorkbookMode,

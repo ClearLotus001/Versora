@@ -10,7 +10,7 @@ import { EMPTY_COLLAPSE_EXPANSION_STATE, type CollapseExpansionState } from '@/u
 import { attachLineBlameToDiffLines } from '@/utils/diff/lineBlame';
 import { mergeWorkbookMetadataPayload } from '@/hooks/app/helpers';
 import { buildDiffSessionKey } from '@/utils/diff/diffCacheKey';
-import { clearActiveWorkbookArtifact, releaseWorkbookArtifactSession } from '@/utils/workbook/workbookArtifactProvider';
+import { activateWorkbookArtifact, clearActiveWorkbookArtifact, releaseWorkbookArtifactSession } from '@/utils/workbook/workbookArtifactProvider';
 
 interface SessionRefs {
   currentDiffDataRef: MutableRefObject<DiffData | null>;
@@ -151,6 +151,11 @@ export default function useComparisonSessions(args: Args) {
       a.workbookSharedExpandedBlocksRef.current = session.workbookExpanded;
       a.revisionOptionsRef.current = session.state.revisionOptions;
       a.workbookCompareModeRef.current = session.state.workbookCompareMode;
+      if (session.data?.workbookArtifact) {
+        activateWorkbookArtifact(session.data.workbookArtifact);
+      } else {
+        clearActiveWorkbookArtifact();
+      }
       useAppStore.getState().restoreDiffSessionState(session.state);
       a.diffLoad.actions.setLoaded(session.load.hasLoadedDiff);
       a.diffLoad.actions.setLoading(false);

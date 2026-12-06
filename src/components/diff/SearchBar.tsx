@@ -59,7 +59,7 @@ const SearchBar = memo(({
   const popoverRef = useRef<HTMLDivElement | null>(null);
   const collapsedResultsKeyRef = useRef<string | null>(null);
   const manuallyOpenedResultsKeyRef = useRef<string | null>(null);
-  const hasQuery = query.trim().length > 0;
+  const hasQuery = query.length > 0;
   const resolvedScope = isWorkbookMode ? workbookSearchScope : 'all';
   const searchPlaceholderKey = isWorkbookMode
     ? (resolvedScope === 'sheet' ? 'searchPlaceholderWorkbookCurrentSheet' : 'searchPlaceholderWorkbookAllSheets')
@@ -282,6 +282,12 @@ const SearchBar = memo(({
             aria-describedby={isPatternInvalid ? 'search-pattern-status' : undefined}
             onChange={e => onSearch(e.target.value, isRegex, isCaseSensitive, resolvedScope)}
             onKeyDown={e => {
+              if (e.key === 'Enter') {
+                if (!hasQuery || isPatternInvalid) return;
+                e.preventDefault();
+                onNav(e.shiftKey ? -1 : 1);
+                return;
+              }
               if (e.key === 'ArrowDown') {
                 e.preventDefault();
                 e.stopPropagation();
@@ -308,31 +314,53 @@ const SearchBar = memo(({
               focus:outline-none focus:ring-0 focus-visible:outline-none focus-visible:ring-0
               focus:border-accent/40 focus:bg-bg-surface-solid focus:shadow-none transition-all duration-150
               ${shouldRenderSearchSummary
-                ? (isPatternInvalid ? 'pr-[184px]' : showSearchLoadingIndicator ? 'pr-[132px]' : 'pr-[96px]')
-                : 'pr-3'}
+                ? (isPatternInvalid ? 'pr-[210px]' : showSearchLoadingIndicator ? 'pr-[158px]' : 'pr-[122px]')
+                : hasQuery
+                  ? 'pr-9'
+                  : 'pr-3'}
             `}
             style={{ boxShadow: 'none' }}
           />
-          {shouldRenderSearchSummary && (
-            <div className="pointer-events-none absolute right-2 top-1/2 flex -translate-y-1/2 items-center">
-              <span className="mr-2 h-4 w-px bg-border-default/80" />
-              <span
-                id="search-pattern-status"
-                className={`
-                  inline-flex items-center justify-center gap-1.5 rounded-full border px-2 py-1 text-[11px] font-code shrink-0
-                  backdrop-blur-[6px]
-                  transition-all duration-150
-                  ${isPatternInvalid
-                    ? 'min-w-[148px] border-diff-remove-text/25 bg-diff-remove-text/8 text-diff-remove-text'
-                    : showSearchLoadingIndicator
-                    ? 'min-w-[102px] border-[var(--accent)]/22 bg-[var(--accent)]/[0.08] text-accent'
-                    : matchCount === 0
-                      ? 'min-w-[68px] border-diff-remove-text/25 bg-diff-remove-text/8 text-diff-remove-text'
-                      : 'min-w-[68px] border-border-strong bg-bg-surface-solid/90 text-text-secondary'}
-                `}>
-                {showSearchLoadingIndicator && <Loader2 size={12} className="animate-spin" />}
-                {searchSummary}
-              </span>
+          {(shouldRenderSearchSummary || hasQuery) && (
+            <div className="absolute right-2 top-1/2 flex -translate-y-1/2 items-center gap-1.5">
+              {shouldRenderSearchSummary && (
+                <div className="pointer-events-none flex items-center">
+                  <span className="mr-2 h-4 w-px bg-border-default/80" />
+                  <span
+                    id="search-pattern-status"
+                    className={`
+                      inline-flex items-center justify-center gap-1.5 rounded-full border px-2 py-1 text-[11px] font-code shrink-0
+                      backdrop-blur-[6px]
+                      transition-all duration-150
+                      ${isPatternInvalid
+                        ? 'min-w-[148px] border-diff-remove-text/25 bg-diff-remove-text/8 text-diff-remove-text'
+                        : showSearchLoadingIndicator
+                        ? 'min-w-[102px] border-[var(--accent)]/22 bg-[var(--accent)]/[0.08] text-accent'
+                        : matchCount === 0
+                          ? 'min-w-[68px] border-diff-remove-text/25 bg-diff-remove-text/8 text-diff-remove-text'
+                          : 'min-w-[68px] border-border-strong bg-bg-surface-solid/90 text-text-secondary'}
+                    `}>
+                    {showSearchLoadingIndicator && <Loader2 size={12} className="animate-spin" />}
+                    {searchSummary}
+                  </span>
+                </div>
+              )}
+              {hasQuery && (
+                <button
+                  type="button"
+                  aria-label={t('searchClearTitle')}
+                  onMouseDown={(event) => {
+                    event.preventDefault();
+                    focusInput();
+                  }}
+                  onClick={() => {
+                    onSearch('', isRegex, isCaseSensitive, resolvedScope);
+                    focusInput();
+                  }}
+                  className="inline-flex size-6 items-center justify-center rounded-full text-text-secondary hover:bg-bg-surface-solid hover:text-text-primary cursor-pointer transition-colors duration-150">
+                  <X size={13} aria-hidden="true" />
+                </button>
+              )}
             </div>
           )}
         </div>

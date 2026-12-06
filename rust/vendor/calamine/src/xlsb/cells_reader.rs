@@ -192,7 +192,10 @@ where
                         format_excel_f64(v, cell_format(self.formats, &self.buf), self.is_1904)
                     }
                 }
-                0x0003 => {
+                0x0003 | 0x000B => {
+                    if self.buf.len() < 9 {
+                        return Err(XlsbError::EoStream("BrtCellError"));
+                    }
                     let error = match self.buf[8] {
                         0x00 => CellErrorType::Null,
                         0x07 => CellErrorType::Div0,
@@ -204,7 +207,7 @@ where
                         0x2B => CellErrorType::GettingData,
                         c => return Err(XlsbError::CellError(c)),
                     };
-                    // BrtCellError
+                    // BrtCellError | BrtFmlaError
                     Data::Error(error)
                 }
                 0x0004 | 0x000A => Data::Bool(self.buf[8] != 0), // BrtCellBool or BrtFmlaBool
@@ -264,24 +267,52 @@ where
                 // 0x0001 => continue, // Data::Empty, // BrtCellBlank
                 0x0008 => {
                     // BrtFmlaString
+                    if self.buf.len() < 12 {
+                        return Err(XlsbError::EoStream("BrtFmlaString"));
+                    }
                     let cch = read_u32(&self.buf[8..]) as usize;
-                    let formula = &self.buf[14 + cch * 2..];
+                    let formula_offset = 14usize.saturating_add(cch.saturating_mul(2));
+                    let formula = self
+                        .buf
+                        .get(formula_offset..)
+                        .ok_or(XlsbError::EoStream("BrtFmlaString"))?;
+                    if formula.len() < 4 {
+                        return Err(XlsbError::EoStream("BrtFmlaString"));
+                    }
                     let cce = read_u32(formula) as usize;
-                    let rgce = &formula[4..4 + cce];
+                    let rgce = formula
+                        .get(4..4usize.saturating_add(cce))
+                        .ok_or(XlsbError::EoStream("BrtFmlaString"))?;
                     parse_formula(rgce, self.extern_sheets, self.metadata_names)?
                 }
                 0x0009 => {
                     // BrtFmlaNum
-                    let formula = &self.buf[18..];
+                    let formula = self
+                        .buf
+                        .get(18..)
+                        .ok_or(XlsbError::EoStream("BrtFmlaNum"))?;
+                    if formula.len() < 4 {
+                        return Err(XlsbError::EoStream("BrtFmlaNum"));
+                    }
                     let cce = read_u32(formula) as usize;
-                    let rgce = &formula[4..4 + cce];
+                    let rgce = formula
+                        .get(4..4usize.saturating_add(cce))
+                        .ok_or(XlsbError::EoStream("BrtFmlaNum"))?;
                     parse_formula(rgce, self.extern_sheets, self.metadata_names)?
                 }
                 0x000A | 0x000B => {
                     // BrtFmlaBool | BrtFmlaError
-                    let formula = &self.buf[11..];
+                    let formula = self
+                        .buf
+                        .get(11..)
+                        .ok_or(XlsbError::EoStream("BrtFmlaBool"))?;
+                    if formula.len() < 4 {
+                        return Err(XlsbError::EoStream("BrtFmlaBool"));
+                    }
                     let cce = read_u32(formula) as usize;
-                    let rgce = &formula[4..4 + cce];
+                    let rgce = formula
+                        .get(4..4usize.saturating_add(cce))
+                        .ok_or(XlsbError::EoStream("BrtFmlaBool"))?;
                     parse_formula(rgce, self.extern_sheets, self.metadata_names)?
                 }
                 0x0000 => {

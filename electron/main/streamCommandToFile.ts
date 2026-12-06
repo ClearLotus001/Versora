@@ -1,6 +1,8 @@
 import { spawn } from 'node:child_process';
 import { createWriteStream } from 'node:fs';
+import * as fsPromises from 'node:fs/promises';
 import { pipeline } from 'node:stream/promises';
+import { decodeWindowsProcessOutput } from './textDecoding.js';
 
 /** Wait for both child close and output close before returning or deleting a lease. */
 export async function streamCommandToFile(
@@ -32,7 +34,7 @@ export async function streamCommandToFile(
       }
       if (launchError) { reject(launchError); return; }
       if (timedOut) { reject(new Error(`${command} snapshot timed out.`)); return; }
-      if (code !== 0) { reject(new Error(Buffer.concat(errors).toString('utf8').trim() || `${command} exited with code ${code}.`)); return; }
+      if (code !== 0) { reject(new Error(decodeWindowsProcessOutput(Buffer.concat(errors)).trim() || `${command} exited with code ${code}.`)); return; }
       resolve();
     });
   });
@@ -40,6 +42,9 @@ export async function streamCommandToFile(
     ...(options.signal ? { signal: options.signal } : {}),
   }).catch(error => { child.kill(); throw error; });
   const [exitResult, outputResult] = await Promise.allSettled([exit, output]);
+  if (exitResult.status === 'rejected' || outputResult.status === 'rejected') {
+    await fsPromises.unlink(destination).catch(() => {});
+  }
   if (exitResult.status === 'rejected') throw exitResult.reason;
   if (outputResult.status === 'rejected') throw outputResult.reason;
 }

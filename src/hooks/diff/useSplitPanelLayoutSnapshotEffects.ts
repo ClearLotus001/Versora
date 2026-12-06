@@ -46,11 +46,25 @@ export function useSplitPanelLayoutSnapshotEffects({
   defaultSplitRatio,
 }: UseSplitPanelLayoutSnapshotEffectsParams) {
   const snapshotEmitRafRef = useRef(0);
+  const latestLayoutSnapshotRef = useRef(layoutSnapshot);
+  const latestSharedExpandedBlocksRef = useRef(sharedExpandedBlocks);
+  latestLayoutSnapshotRef.current = layoutSnapshot;
+  latestSharedExpandedBlocksRef.current = sharedExpandedBlocks;
+
+  useEffect(() => {
+    if (isWorkbookMode || !sharedExpandedBlocks) return;
+    setExpandedBlocks((previous) => (
+      areCollapseExpansionStatesEqual(previous, sharedExpandedBlocks)
+        ? previous
+        : cloneCollapseExpansionState(sharedExpandedBlocks)
+    ));
+  }, [isWorkbookMode, setExpandedBlocks, sharedExpandedBlocks]);
 
   useEffect(() => {
     if (isWorkbookMode) return;
-    const snapshotState = sharedExpandedBlocks
-      ?? layoutSnapshot?.expandedBlocks
+    const currentSnapshot = latestLayoutSnapshotRef.current;
+    const snapshotState = latestSharedExpandedBlocksRef.current
+      ?? currentSnapshot?.expandedBlocks
       ?? EMPTY_COLLAPSE_EXPANSION_STATE;
     setExpandedBlocks((previous) => (
       areCollapseExpansionStatesEqual(previous, snapshotState)
@@ -59,8 +73,8 @@ export function useSplitPanelLayoutSnapshotEffects({
     ));
 
     if (horizontalSplitEnabled) {
-      const nextRatio = layoutSnapshot?.layout === 'split-h'
-        ? layoutSnapshot.splitRatio
+      const nextRatio = currentSnapshot?.layout === 'split-h'
+        ? currentSnapshot.splitRatio
         : defaultSplitRatio;
       restoreSplitRatio(nextRatio);
 
@@ -68,12 +82,12 @@ export function useSplitPanelLayoutSnapshotEffects({
       const right = rightPaneScrollRef.current;
       const rafId = requestAnimationFrame(() => {
         if (left) {
-          left.scrollTop = layoutSnapshot?.layout === 'split-h' ? layoutSnapshot.leftScrollTop : 0;
-          left.scrollLeft = layoutSnapshot?.layout === 'split-h' ? layoutSnapshot.leftScrollLeft : 0;
+          left.scrollTop = currentSnapshot?.layout === 'split-h' ? currentSnapshot.leftScrollTop : 0;
+          left.scrollLeft = currentSnapshot?.layout === 'split-h' ? currentSnapshot.leftScrollLeft : 0;
         }
         if (right) {
-          right.scrollTop = layoutSnapshot?.layout === 'split-h' ? layoutSnapshot.rightScrollTop : 0;
-          right.scrollLeft = layoutSnapshot?.layout === 'split-h' ? layoutSnapshot.rightScrollLeft : 0;
+          right.scrollTop = currentSnapshot?.layout === 'split-h' ? currentSnapshot.rightScrollTop : 0;
+          right.scrollLeft = currentSnapshot?.layout === 'split-h' ? currentSnapshot.rightScrollLeft : 0;
         }
       });
       return () => cancelAnimationFrame(rafId);
@@ -82,8 +96,8 @@ export function useSplitPanelLayoutSnapshotEffects({
     const scroller = scrollRef.current;
     if (!scroller) return;
     const rafId = requestAnimationFrame(() => {
-      scroller.scrollTop = layoutSnapshot?.layout === 'split-v' ? layoutSnapshot.scrollTop : 0;
-      scroller.scrollLeft = layoutSnapshot?.layout === 'split-v' ? layoutSnapshot.scrollLeft : 0;
+      scroller.scrollTop = currentSnapshot?.layout === 'split-v' ? currentSnapshot.scrollTop : 0;
+      scroller.scrollLeft = currentSnapshot?.layout === 'split-v' ? currentSnapshot.scrollLeft : 0;
     });
     return () => cancelAnimationFrame(rafId);
   }, [
@@ -91,13 +105,11 @@ export function useSplitPanelLayoutSnapshotEffects({
     diffIdentity,
     horizontalSplitEnabled,
     isWorkbookMode,
-    layoutSnapshot,
     leftPaneScrollRef,
     restoreSplitRatio,
     rightPaneScrollRef,
     scrollRef,
     setExpandedBlocks,
-    sharedExpandedBlocks,
   ]);
 
   const emitLayoutSnapshot = useCallback(() => {

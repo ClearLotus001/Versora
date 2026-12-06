@@ -18,7 +18,7 @@ const ShortcutsPanel = memo(({
       animationState={animationState}
       titleId="shortcuts-dialog-title"
       onClose={onClose}
-      className="w-[380px] max-w-[calc(100vw-32px)] rounded-[10px] p-[18px_24px] bg-bg-surface-solid border border-border-strong shadow-2xl font-ui">
+      className="w-[380px] max-w-[calc(100vw-32px)] max-h-[calc(100vh-48px)] overflow-x-hidden overflow-y-auto rounded-[10px] p-[18px_24px] bg-bg-surface-solid border border-border-strong shadow-2xl font-ui">
       <div className="flex items-center justify-between mb-3.5">
         <h2 id="shortcuts-dialog-title" className="m-0 text-[15px] font-semibold text-text-title">{t('shortcutsTitle')}</h2>
         <button

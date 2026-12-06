@@ -97,6 +97,8 @@ pub enum XlsbError {
         /// Number of decoded shared strings.
         len: usize,
     },
+    /// Unexpected end of XLSB record stream.
+    EoStream(&'static str),
 }
 
 from_err!(std::io::Error, XlsbError, Io);
@@ -136,6 +138,7 @@ impl std::fmt::Display for XlsbError {
             XlsbError::SharedStringId { id, len } => {
                 write!(f, "Shared-string ID {id} is outside table of {len} strings")
             }
+            XlsbError::EoStream(rec) => write!(f, "Unexpected end of stream reading {rec}"),
         }
     }
 }
@@ -394,10 +397,17 @@ impl<RS: Read + Seek> Xlsb<RS> {
                     let len = iter.fill_buffer(&mut buf)?;
                     let rel_len = read_u32(&buf[8..len]);
                     if rel_len != 0xFFFF_FFFF {
-                        let rel_len = rel_len as usize * 2;
-                        let relid = &buf[12..12 + rel_len];
+                        let rel_len = (rel_len as usize).saturating_mul(2);
+                        let relid_end = 12usize.saturating_add(rel_len);
+                        if relid_end > len {
+                            return Err(XlsbError::WideStr {
+                                ws_len: relid_end,
+                                buf_len: len,
+                            });
+                        }
+                        let relid = &buf[12..relid_end];
                         // converts utf16le to utf8 for BTreeMap search
-                        let relid = UTF_16LE.decode(relid).0;
+                        let (relid, _) = UTF_16LE.decode_without_bom_handling(relid);
                         let path = format!("xl/{}", relationships[relid.as_bytes()]);
                         // ST_SheetState
                         let visible = match read_u32(&buf) {
@@ -823,7 +833,7 @@ fn wide_str<'a>(buf: &'a [u8], str_len: &mut usize) -> Result<Cow<'a, str>, Xlsb
     }
     *str_len = 4 + len * 2;
     let s = &buf[4..*str_len];
-    Ok(UTF_16LE.decode(s).0)
+    Ok(UTF_16LE.decode_without_bom_handling(s).0)
 }
 
 /// Formula parsing
@@ -1064,9 +1074,12 @@ fn parse_formula(
                 }
             }
             0x23 | 0x43 | 0x63 => {
-                let iname = read_u32(rgce) as usize - 1; // one-based
+                if rgce.len() < 4 {
+                    return Err(XlsbError::EoStream("PtgName"));
+                }
+                let iname = (read_u32(rgce) as usize).checked_sub(1); // one-based
                 stack.push(formula.len());
-                if let Some(name) = names.get(iname) {
+                if let Some(name) = iname.and_then(|idx| names.get(idx)) {
                     formula.push_str(&name.0);
                 }
                 rgce = &rgce[4..];

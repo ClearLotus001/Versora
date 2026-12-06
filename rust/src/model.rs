@@ -225,7 +225,7 @@ pub fn format_cell(cell: &Data) -> String {
         Data::Empty => String::new(),
         Data::String(value) => normalize_field(value),
         Data::Float(value) => {
-            if value.fract() == 0.0 {
+            if value.is_finite() && value.fract() == 0.0 && value.abs() < 9_007_199_254_740_992.0 {
                 format!("{}", *value as i64)
             } else {
                 value.to_string()
@@ -239,7 +239,14 @@ pub fn format_cell(cell: &Data) -> String {
                 "FALSE".to_string()
             }
         }
-        Data::Error(value) => format!("#{}", value),
+        Data::Error(value) => {
+            let text = value.to_string();
+            if text.starts_with('#') {
+                text
+            } else {
+                format!("#{text}")
+            }
+        }
         Data::DateTime(value) => value.to_string(),
         Data::DateTimeIso(value) => normalize_field(value),
         Data::DurationIso(value) => normalize_field(value),
@@ -384,6 +391,7 @@ pub fn is_truthy_flag(value: &str) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use calamine::CellErrorType;
 
     fn original_normalize_field(value: &str) -> String {
         value
@@ -423,5 +431,13 @@ mod tests {
             }
             sequences = next;
         }
+    }
+
+    #[test]
+    fn format_cell_avoids_double_hash_on_errors_and_preserves_large_floats() {
+        assert_eq!(format_cell(&Data::Error(CellErrorType::Div0)), "#DIV/0!");
+        assert_eq!(format_cell(&Data::Error(CellErrorType::NA)), "#N/A");
+        let large = 9_007_199_254_740_994.0_f64;
+        assert_eq!(format_cell(&Data::Float(large)), large.to_string());
     }
 }

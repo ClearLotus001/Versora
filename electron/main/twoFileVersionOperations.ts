@@ -1,5 +1,6 @@
 import * as fs from 'node:fs';
 import * as path from 'node:path';
+import { performance } from 'node:perf_hooks';
 
 import { electronT } from '../i18n.js';
 import {
@@ -11,14 +12,15 @@ import {
   setComparisonTwoFileVersionSession,
 } from './state.js';
 import { EMPTY_CLI_ARGS } from '../cliArgs.js';
-import { removeTrackedManagedTempFilesSync, writeManagedTempFile } from '../runtimePaths.js';
 import {
   buildArtifactWorkbookDiffData,
   buildDiffData,
   buildLiteralLocalDiffData,
   buildLocalDiffData,
   buildTwoFileRevisionDiffData,
+  resolveTextOrBinaryPayloadFields,
 } from './diffBuilder.js';
+import { createFilePayloadFromBuffer } from './filePayload.js';
 import { artifactSourcePath } from './workbookArtifactService.js';
 import { runSvnToFile } from './rustBridge.js';
 import { getPeggedSvnTarget, isRemoteRepositoryTarget, isWorkbookFile, normalizeRevisionNumber } from './svnHelpers.js';
@@ -213,7 +215,7 @@ export async function buildSmartLocalFileDiffData(
     return buildLocalDiffData(basePath, minePath, compareMode);
   }
 
-  if (isWorkbookFile(mine.path)) {
+  if (isWorkbookFile(base.path) || isWorkbookFile(mine.path)) {
     setActiveCliArgs({ ...EMPTY_CLI_ARGS, basePath: base.path, minePath: mine.path,
       baseName: path.basename(base.path), mineName: path.basename(mine.path), fileName: path.basename(mine.path) });
     setComparisonTwoFileVersionSession(session);
@@ -272,7 +274,7 @@ export async function buildTwoFileVersionDiffData(
 ): Promise<DiffData> {
   const session = getComparisonTwoFileVersionSession();
   if (!session) throw new Error('Two-file version context is unavailable.');
-  if (isWorkbookFile(session.mine.path)) {
+  if (isWorkbookFile(session.base.path) || isWorkbookFile(session.mine.path)) {
     const resolveInfo = async (side: 'base' | 'mine', context: TwoFileSideContext, revisionId: string): Promise<SvnRevisionInfo> => {
       if (context.provider === 'local' || isWorkingSourceId(revisionId)) return workingSourceInfo(side, context);
       if (context.provider === 'git') return resolveGitRevisionInfo(context.git, revisionId);
@@ -313,28 +315,72 @@ export async function buildTwoFileVersionDiffData(
       return { basePath: (results[0] as PromiseFulfilledResult<string>).value, minePath: (results[1] as PromiseFulfilledResult<string>).value };
     }, `${sourceIdentity}:${sourceStats.join('|')}`);
   }
+  const buildStart = performance.now();
   const [base, mine] = await Promise.all([
     resolveSideRevision('base', session.base, baseRevisionId),
     resolveSideRevision('mine', session.mine, mineRevisionId),
   ]);
-  const sourceArgs = getActiveCliArgs();
-  const tempPaths: string[] = [];
-  try {
-    const writes = await Promise.allSettled([
-      { prefix: 'two-file-base', filePath: session.base.path, bytes: base.bytes },
-      { prefix: 'two-file-mine', filePath: session.mine.path, bytes: mine.bytes },
-    ].map(source => writeManagedTempFile(source.prefix, path.extname(source.filePath) || '.txt', source.bytes)));
-    for (const result of writes) if (result.status === 'fulfilled') tempPaths.push(result.value);
-    const [baseTempPath, mineTempPath] = writes.map(result => {
-      if (result.status === 'rejected') throw result.reason;
-      return result.value;
-    });
-    const data = await buildLiteralLocalDiffData(baseTempPath!, mineTempPath!, compareMode);
-    return decorateDiffData(data, session, base.info, mine.info);
-  } finally {
-    setActiveCliArgs(sourceArgs);
-    removeTrackedManagedTempFilesSync(tempPaths);
-  }
+  const basePayload = createFilePayloadFromBuffer(base.bytes);
+  const minePayload = createFilePayloadFromBuffer(mine.bytes);
+  const resolvedBaseName = path.basename(session.base.path || 'local-diff');
+  const resolvedMineName = path.basename(session.mine.path || 'local-diff');
+  const resolvedFileName = path.basename(session.mine.path || session.base.path || 'local-diff');
+  const sourceIdentity = [
+    'two-file-versioned',
+    session.base.provider,
+    session.base.path,
+    base.info.id,
+    session.mine.provider,
+    session.mine.path,
+    mine.info.id,
+  ].join('::');
+  const resolvedFields = await resolveTextOrBinaryPayloadFields({
+    sourceIdentity,
+    compareMode,
+    baseRevisionId: base.info.id,
+    mineRevisionId: mine.info.id,
+    basePayload,
+    minePayload,
+  });
+  const baseData: DiffData = {
+    svnUrl: '',
+    fileName: resolvedFileName,
+    basePath: session.base.path,
+    minePath: session.mine.path,
+    sourceIdentity,
+    compareContext: 'literal_two_file_compare',
+    timelineTargetUrl: null,
+    workingCopyAvailable: false,
+    initialPair: null,
+    resetPair: null,
+    launchBaseName: resolvedBaseName,
+    launchMineName: resolvedMineName,
+    baseName: resolvedBaseName,
+    mineName: resolvedMineName,
+    baseContent: resolvedFields.baseContent,
+    mineContent: resolvedFields.mineContent,
+    analysisSnapshotsByMode: resolvedFields.analysisSnapshotsByMode,
+    baseWorkbookMetadata: null,
+    mineWorkbookMetadata: null,
+    revisionOptions: null,
+    baseRevisionInfo: base.info,
+    mineRevisionInfo: mine.info,
+    canSwitchRevisions: false,
+    workbookArtifactDiff: null,
+    binaryDiff: resolvedFields.binaryDiff,
+    textEncoding: resolvedFields.textEncoding,
+    sourceNoticeCode: null,
+    perf: {
+      source: 'local-dev',
+      mainLoadMs: performance.now() - buildStart,
+      baseReadMs: basePayload.perf.readMs,
+      mineReadMs: minePayload.perf.readMs,
+      diffMs: resolvedFields.diffMs,
+      baseBytes: basePayload.perf.byteLength,
+      mineBytes: minePayload.perf.byteLength,
+    },
+  };
+  return decorateDiffData(baseData, session, base.info, mine.info);
 }
 
 export async function queryTwoFileRevisionOptions(

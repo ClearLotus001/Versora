@@ -1,12 +1,13 @@
 import * as path from 'node:path';
 import * as fs from 'node:fs/promises';
+import { performance } from 'node:perf_hooks';
 
-import { writeManagedTempFile } from '../runtimePaths.js';
 import {
   buildDevWorkingCopyDiffData,
-  buildLocalDiffData,
   buildArtifactWorkbookDiffData,
+  resolveTextOrBinaryPayloadFields,
 } from './diffBuilder.js';
+import { createFilePayloadFromBuffer } from './filePayload.js';
 import {
   GIT_EMPTY_REVISION_ID,
   activateGitWorkingFileSession,
@@ -75,18 +76,13 @@ async function buildGitFileDiffData(
     ].join(':'));
     return { ...data, perf: { ...data.perf, source: 'local-dev' } };
   }
+  const buildStart = performance.now();
   const [baseContents, mineContents, baseRevisionInfo, mineRevisionInfo] = await Promise.all([
     readGitFileRevision(session, baseRevisionId),
     readGitFileRevision(session, mineRevisionId),
     resolveGitRevisionInfo(session, baseRevisionId),
     resolveGitRevisionInfo(session, mineRevisionId),
   ]);
-  const extension = resolveComparisonExtension(session.workingFilePath);
-  const [baseTempPath, mineTempPath] = await Promise.all([
-    writeManagedTempFile('git-base', extension, baseContents),
-    writeManagedTempFile('git-working', extension, mineContents),
-  ]);
-  const data = await buildLocalDiffData(baseTempPath, mineTempPath, workbookCompareMode);
   const fileName = path.basename(session.workingFilePath);
   const repositoryName = path.basename(session.repositoryPath);
   const baseLabel = baseRevisionInfo.kind === 'working-copy'
@@ -95,9 +91,34 @@ async function buildGitFileDiffData(
   const mineLabel = mineRevisionInfo.kind === 'working-copy'
     ? mineRevisionInfo.title
     : mineRevisionInfo.revision;
+  const sourceIdentity = [
+    'git-file',
+    session.repositoryPath,
+    session.relativePath,
+    baseRevisionId,
+    mineRevisionId,
+  ].join(':');
+  const basePayload = createFilePayloadFromBuffer(baseContents);
+  const minePayload = createFilePayloadFromBuffer(mineContents);
+  const resolvedFields = await resolveTextOrBinaryPayloadFields({
+    sourceIdentity,
+    compareMode: workbookCompareMode,
+    baseRevisionId,
+    mineRevisionId,
+    basePayload,
+    minePayload,
+  });
+
+  setActiveCliArgs({
+    ...EMPTY_CLI_ARGS,
+    basePath: session.workingFilePath,
+    minePath: session.workingFilePath,
+    baseName: `${fileName} — ${baseLabel}`,
+    mineName: `${fileName} — ${mineLabel}`,
+    fileName,
+  });
 
   return {
-    ...data,
     source: {
       kind: 'git',
       label: repositoryName,
@@ -107,13 +128,9 @@ async function buildGitFileDiffData(
     },
     svnUrl: '',
     fileName,
-    sourceIdentity: [
-      'git-file',
-      session.repositoryPath,
-      session.relativePath,
-      baseRevisionId,
-      mineRevisionId,
-    ].join(':'),
+    basePath: session.workingFilePath,
+    minePath: session.workingFilePath,
+    sourceIdentity,
     compareContext: 'git_compare',
     timelineTargetUrl: null,
     workingCopyAvailable: true,
@@ -129,14 +146,28 @@ async function buildGitFileDiffData(
     launchMineName: `${fileName} — ${mineLabel}`,
     baseName: `${fileName} — ${baseLabel}`,
     mineName: `${fileName} — ${mineLabel}`,
+    baseContent: resolvedFields.baseContent,
+    mineContent: resolvedFields.mineContent,
+    analysisSnapshotsByMode: resolvedFields.analysisSnapshotsByMode,
+    baseWorkbookMetadata: null,
+    mineWorkbookMetadata: null,
     revisionOptions: null,
     baseRevisionInfo,
     mineRevisionInfo,
     canSwitchRevisions: session.tracked,
+    workbookArtifactDiff: null,
+    binaryDiff: resolvedFields.binaryDiff,
+    textEncoding: resolvedFields.textEncoding,
     sourceNoticeCode: session.tracked ? null : 'unversioned-working-copy',
-    perf: data.perf
-      ? { ...data.perf, source: 'local-dev' }
-      : { source: 'local-dev' },
+    perf: {
+      source: 'local-dev',
+      mainLoadMs: performance.now() - buildStart,
+      baseReadMs: basePayload.perf.readMs,
+      mineReadMs: minePayload.perf.readMs,
+      diffMs: resolvedFields.diffMs,
+      baseBytes: basePayload.perf.byteLength,
+      mineBytes: minePayload.perf.byteLength,
+    },
   };
 }
 

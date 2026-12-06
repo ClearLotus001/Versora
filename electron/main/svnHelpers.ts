@@ -278,8 +278,21 @@ export function getPeggedSvnTarget(target: string): string {
   if (!normalizedTarget) return '';
 
   const pegRevision = resolveUrlPegRevision(getActiveCliArgs().pegRevision);
-  if (!pegRevision) return normalizedTarget;
-  return `${normalizedTarget}@${pegRevision}`;
+  if (pegRevision) return `${normalizedTarget}@${pegRevision}`;
+
+  if (!isRemoteRepositoryTarget(normalizedTarget)) {
+    return normalizedTarget.includes('@') ? `${normalizedTarget}@` : normalizedTarget;
+  }
+
+  try {
+    const parsed = new URL(normalizedTarget);
+    if (parsed.pathname.includes('@') && !normalizedTarget.endsWith('@')) {
+      return `${normalizedTarget}@`;
+    }
+  } catch {
+    // Preserve literal target if URL parsing fails
+  }
+  return normalizedTarget;
 }
 
 export function resolveIconPath(): string | undefined {

@@ -218,3 +218,19 @@ test('getLogicalTextSelectionLineRange normalizes reverse selections and counts 
     count: 4,
   });
 });
+
+test('buildLogicalTextSelectionCopyText preserves empty lines in multi-line selections', () => {
+  const linesWithEmpty: DiffLine[] = [
+    { type: 'equal', base: 'first', mine: 'first', baseLineNo: 1, mineLineNo: 1, baseCharSpans: null, mineCharSpans: null },
+    { type: 'equal', base: '', mine: '', baseLineNo: 2, mineLineNo: 2, baseCharSpans: null, mineCharSpans: null },
+    { type: 'equal', base: 'third', mine: 'third', baseLineNo: 3, mineLineNo: 3, baseCharSpans: null, mineCharSpans: null },
+  ];
+  const selection: LogicalTextSelection = {
+    anchor: { lineIdx: 0, side: 'both', column: 0 },
+    focus: { lineIdx: 2, side: 'both', column: 5 },
+  };
+  assert.equal(
+    buildLogicalTextSelectionCopyText(linesWithEmpty, selection, 'display'),
+    ['first', '', 'third'].join('\r\n'),
+  );
+});

@@ -286,11 +286,10 @@ export function registerIpcHandlers(): void {
       baseRevisionId?: string;
       mineRevisionId?: string;
     } | undefined;
-    const isGitFileSession = Boolean(getActiveGitWorkingFileSession());
     return loadWorkbookCompareModeData(
       payload?.compareMode ?? 'strict',
-      isGitFileSession ? undefined : payload?.baseRevisionId,
-      isGitFileSession ? undefined : payload?.mineRevisionId,
+      payload?.baseRevisionId,
+      payload?.mineRevisionId,
     );
   });
 
@@ -299,10 +298,9 @@ export function registerIpcHandlers(): void {
       baseRevisionId?: string;
       mineRevisionId?: string;
     } | undefined;
-    const isGitFileSession = Boolean(getActiveGitWorkingFileSession());
     return loadWorkbookMetadataData(
-      isGitFileSession ? undefined : payload?.baseRevisionId,
-      isGitFileSession ? undefined : payload?.mineRevisionId,
+      payload?.baseRevisionId,
+      payload?.mineRevisionId,
     );
   });
 

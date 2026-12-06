@@ -547,3 +547,19 @@ test('getWorkbookCanvasHoverRowSegmentBounds uses the full region when continuou
     { top: 168, height: 24 },
   );
 });
+
+test('getWorkbookColumnSpanBounds retains partially visible merged spans when endpoint columns are hidden', () => {
+  const partialLayout = new Map<number, HorizontalVirtualColumnEntry>([
+    [1, { column: 1, position: 0, width: 120, displayWidth: 120, offset: 0, absoluteOffset: 0 }],
+    [2, { column: 2, position: 1, width: 120, displayWidth: 120, offset: 120, absoluteOffset: 120 }],
+  ]);
+  const hiddenStartBounds = getWorkbookColumnSpanBounds(0, 2, partialLayout, 'single', 0);
+  assert.ok(hiddenStartBounds);
+  assert.equal(hiddenStartBounds.leftOffset, 0);
+  assert.equal(hiddenStartBounds.rightOffset, 240);
+
+  const hiddenEndBounds = getWorkbookColumnSpanBounds(1, 3, partialLayout, 'single', 0);
+  assert.ok(hiddenEndBounds);
+  assert.equal(hiddenEndBounds.leftOffset, 0);
+  assert.equal(hiddenEndBounds.rightOffset, 240);
+});

@@ -51,8 +51,10 @@ export default function useRevisionCompare({
 
   const { state: revisionState, actions: revisionActions } = revisionQuery;
   const revisionOptionsScopeRef = useRef<'shared' | LocalFilePickSide | null>(null);
+  const loadingScopeRef = useRef<'shared' | LocalFilePickSide | null>(null);
   useEffect(() => {
     revisionOptionsScopeRef.current = null;
+    loadingScopeRef.current = null;
   }, [activeComparisonId]);
 
   const applyRevisionOptionsPayload = useCallback((
@@ -119,6 +121,7 @@ export default function useRevisionCompare({
       const targetSide = compareContext === 'literal_two_file_compare'
         ? options?.targetSide
         : undefined;
+      loadingScopeRef.current = targetSide ?? 'shared';
       const payload = await window.versora.queryRevisionOptions({
         ...query,
         ...(targetSide ? { targetSide } : {}),
@@ -141,6 +144,7 @@ export default function useRevisionCompare({
       debugLog('revision-options:error', { message });
     } finally {
       if (seq === revisionQuerySeqRef.current) {
+        loadingScopeRef.current = null;
         if (append) {
           revisionActions.setLoadingMore(false);
         }
@@ -182,7 +186,7 @@ export default function useRevisionCompare({
     if (!window.versora?.queryRevisionOptions) return;
     const nextScope = compareContext === 'literal_two_file_compare' ? targetSide : 'shared';
     if (revisionOptionsScopeRef.current === nextScope && revisionOptions.length > 0) return;
-    if (revisionState.revisionOptionsStatus === 'loading') return;
+    if (revisionState.revisionOptionsStatus === 'loading' && loadingScopeRef.current === nextScope) return;
 
     if (revisionOptionsScopeRef.current !== nextScope) {
       revisionOptionsScopeRef.current = nextScope;
@@ -259,7 +263,10 @@ export default function useRevisionCompare({
     const compareMode = workbookCompareModeRef.current;
     revisionActions.setSwitching(true);
     const seq = await beginDiffLoad();
-    if (seq !== loadSeqRef.current) return;
+    if (seq !== loadSeqRef.current) {
+      revisionActions.setSwitching(false);
+      return;
+    }
     try {
       const nextData = compareContext === 'literal_two_file_compare'
         ? await bridge.loadTwoFileRevisionDiff(
@@ -305,7 +312,10 @@ export default function useRevisionCompare({
     const compareMode = workbookCompareModeRef.current;
     revisionActions.setSwitching(true);
     const seq = await beginDiffLoad();
-    if (seq !== loadSeqRef.current) return;
+    if (seq !== loadSeqRef.current) {
+      revisionActions.setSwitching(false);
+      return;
+    }
     try {
       const nextData = compareContext === 'literal_two_file_compare'
         ? await bridge.loadTwoFileRevisionDiff(

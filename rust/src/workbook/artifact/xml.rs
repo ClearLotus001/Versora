@@ -59,12 +59,31 @@ fn reference_text(reference: &quick_xml::events::BytesRef<'_>) -> io::Result<Str
         .ok_or_else(|| xml_error(format!("Unknown entity &{name};")))
 }
 
+fn find_zip_entry_name(archive: &mut ZipArchive<File>, target: &str) -> Option<String> {
+    if archive.by_name(target).is_ok() {
+        return Some(target.to_owned());
+    }
+    archive
+        .file_names()
+        .find(|name| name.eq_ignore_ascii_case(target))
+        .map(str::to_owned)
+}
+
+fn open_zip_entry<'a>(
+    archive: &'a mut ZipArchive<File>,
+    target: &str,
+) -> Result<zip::read::ZipFile<'a, File>, zip::result::ZipError> {
+    let resolved = find_zip_entry_name(archive, target);
+    match resolved {
+        Some(name) => archive.by_name(&name),
+        None => Err(zip::result::ZipError::FileNotFound),
+    }
+}
+
 fn zip_sheet_infos(archive: &mut ZipArchive<File>) -> io::Result<Vec<(String, String)>> {
     let mut relationships = HashMap::new();
     {
-        let entry = archive
-            .by_name("xl/_rels/workbook.xml.rels")
-            .map_err(xml_error)?;
+        let entry = open_zip_entry(archive, "xl/_rels/workbook.xml.rels").map_err(xml_error)?;
         let mut reader = XmlReader::from_reader(BufReader::new(entry));
         let mut buffer = Vec::new();
         let mut depth = 0usize;
@@ -120,7 +139,7 @@ fn zip_sheet_infos(archive: &mut ZipArchive<File>) -> io::Result<Vec<(String, St
             buffer.clear();
         }
     }
-    let entry = archive.by_name("xl/workbook.xml").map_err(xml_error)?;
+    let entry = open_zip_entry(archive, "xl/workbook.xml").map_err(xml_error)?;
     let mut reader = XmlReader::from_reader(BufReader::new(entry));
     let mut buffer = Vec::new();
     let mut sheets = Vec::new();
@@ -220,7 +239,7 @@ fn zip_sheet_infos(archive: &mut ZipArchive<File>) -> io::Result<Vec<(String, St
 impl DiskStrings {
     fn open(archive: &mut ZipArchive<File>, dir: &Path, side: &str) -> io::Result<Self> {
         let mut strings = DiskStrings::new(dir, side)?;
-        match archive.by_name("xl/sharedStrings.xml") {
+        match open_zip_entry(archive, "xl/sharedStrings.xml") {
             Ok(entry) => {
                 let mut reader = XmlReader::from_reader(BufReader::new(entry));
                 let mut buffer = Vec::new();
@@ -274,10 +293,14 @@ impl DiskStrings {
                             }
                         }
                         Event::Text(text) if capture => {
-                            value.push_str(text.decode().map_err(xml_error)?.as_ref())
+                            let decoded =
+                                reader.decoder().decode(text.as_ref()).map_err(xml_error)?;
+                            value.push_str(decoded.as_ref())
                         }
                         Event::CData(text) if capture => {
-                            value.push_str(text.decode().map_err(xml_error)?.as_ref())
+                            let decoded =
+                                reader.decoder().decode(text.as_ref()).map_err(xml_error)?;
+                            value.push_str(decoded.as_ref())
                         }
                         Event::GeneralRef(reference) if capture => {
                             value.push_str(&reference_text(&reference)?)
@@ -313,7 +336,9 @@ fn cell_snapshot(
             Err(_) => raw_value.to_owned(),
         },
         TextCellType::Bool => {
-            if raw_value == "1" {
+            if raw_value.is_empty() {
+                String::new()
+            } else if raw_value == "1" {
                 "TRUE".to_owned()
             } else {
                 "FALSE".to_owned()
@@ -321,7 +346,9 @@ fn cell_snapshot(
         }
         TextCellType::Error => {
             if raw_value.is_empty() {
-                "#ERROR".to_owned()
+                String::new()
+            } else if raw_value.starts_with('#') {
+                raw_value.to_owned()
             } else {
                 format!("#{raw_value}")
             }
@@ -361,7 +388,10 @@ fn push_cell(
     let Some(cell) = cell_snapshot(kind, value, formula, strings)? else {
         return Ok(());
     };
-    let column = column.max(cells.len() + 1);
+    if column <= cells.len() {
+        cells[column - 1] = cell;
+        return Ok(());
+    }
     while cells.len() + 1 < column {
         cells.push(WorkbookCellSnapshotJson {
             value: String::new(),
@@ -514,7 +544,7 @@ fn read_sheet<R: BufRead>(
                 }
             }
             Event::Text(text) if capture > 0 => {
-                let decoded = text.decode().map_err(xml_error)?;
+                let decoded = reader.decoder().decode(text.as_ref()).map_err(xml_error)?;
                 if capture == 2 {
                     formula.push_str(decoded.as_ref());
                 } else {
@@ -522,7 +552,7 @@ fn read_sheet<R: BufRead>(
                 }
             }
             Event::CData(text) if capture > 0 => {
-                let decoded = text.decode().map_err(xml_error)?;
+                let decoded = reader.decoder().decode(text.as_ref()).map_err(xml_error)?;
                 if capture == 2 {
                     formula.push_str(decoded.as_ref());
                 } else {
@@ -604,7 +634,7 @@ pub(super) fn ingest(
         let mut strings = DiskStrings::open(&mut archive, dir, side)?;
         for (name, path) in infos {
             let id = register_sheet(sheets, &name, side);
-            let entry = archive.by_name(&path).map_err(xml_error)?;
+            let entry = open_zip_entry(&mut archive, &path).map_err(xml_error)?;
             metadata.sheets.insert(
                 name,
                 read_sheet(

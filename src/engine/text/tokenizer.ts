@@ -30,10 +30,14 @@ interface SynRule { re: RegExp; type: TokenType; }
 
 // Compiled once at module load — lastIndex reset per tokenize() call
 const RULES: SynRule[] = [
+  // Strings must be scanned before comment patterns so URLs ("https://...") and
+  // hex colors ("#ff0000") inside strings are not misclassified as comments.
+  { re: /(["'`])((?:\\.|(?!\1)[^\\])*)\1/g,                               type: 'string'  },
   { re: /\/\/[^\n]*/g,                                                    type: 'comment' },
   { re: /\/\*[\s\S]*?\*\//g,                                              type: 'comment' },
-  { re: /#[^\n]*/g,                                                        type: 'comment' },
-  { re: /(["'`])((?:\\.|(?!\1)[^\\])*)\1/g,                               type: 'string'  },
+  // Match `#` comments when at line start or preceded by non-member/identifier chars
+  // so JS/TS private fields like `this.#x` are preserved.
+  { re: /(?:^|(?<=[\s;,()[\]{}:=]))#[^\n]*/g,                              type: 'comment' },
   // FIX: removed duplicate `return` and `const` entries
   {
     re: /\b(?:function|const|let|var|return|if|else|for|while|do|class|import|export|from|default|async|await|try|catch|finally|throw|new|this|typeof|instanceof|null|undefined|true|false|public|private|protected|static|extends|implements|interface|type|enum|switch|case|break|continue|of|in|yield|super|readonly|abstract|override|namespace|module|declare|require|def|print|pass|lambda|with|global|nonlocal|and|or|not|is|elif|package|func|struct|make|chan|go|defer|select|range|fallthrough|goto|void|int|float|double|bool|byte|char|long|short|unsigned|signed|auto|register|extern|typedef|sizeof|inline|volatile)\b/g,

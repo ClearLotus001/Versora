@@ -42,11 +42,31 @@ const PRELOADED_THEMES = {
 type PreloadedThemeName = keyof typeof PRELOADED_THEMES;
 
 const loadedLanguages = new Set<string>();
+const languageLoadPromises = new Map<string, Promise<void>>();
 const highlighterPromise = createHighlighterCore({
   engine: createJavaScriptRegexEngine(),
   themes: Object.values(PRELOADED_THEMES),
   langs: [],
 });
+
+async function ensureLanguageLoaded(
+  highlighter: Awaited<typeof highlighterPromise>,
+  languageId: SupportedShikiLanguage,
+): Promise<void> {
+  if (loadedLanguages.has(languageId)) return;
+  let pending = languageLoadPromises.get(languageId);
+  if (!pending) {
+    pending = (async () => {
+      await highlighter.loadLanguage(...(await shikiLanguageRegistry[languageId]()));
+      loadedLanguages.add(languageId);
+    })().catch((error: unknown) => {
+      languageLoadPromises.delete(languageId);
+      throw error;
+    });
+    languageLoadPromises.set(languageId, pending);
+  }
+  await pending;
+}
 
 function toLineTokens(
   code: string,
@@ -54,10 +74,7 @@ function toLineTokens(
   themeName: PreloadedThemeName,
 ): Promise<Token[][]> {
   return highlighterPromise.then(async (highlighter) => {
-    if (!loadedLanguages.has(languageId)) {
-      await highlighter.loadLanguage(...(await shikiLanguageRegistry[languageId]()));
-      loadedLanguages.add(languageId);
-    }
+    await ensureLanguageLoaded(highlighter, languageId);
 
     const themedLines = highlighter.codeToTokensBase(code, {
       lang: languageId,
@@ -76,10 +93,15 @@ function toLineTokens(
 self.onmessage = (event: MessageEvent<SyntaxHighlightWorkerRequest>) => {
   const request = event.data;
 
-  void Promise.all([
-    toLineTokens(request.baseText, request.languageId, request.themeName),
-    toLineTokens(request.mineText, request.languageId, request.themeName),
-  ]).then(([baseLineTokens, mineLineTokens]) => {
+  const work = request.baseText === request.mineText
+    ? toLineTokens(request.baseText, request.languageId, request.themeName)
+        .then((tokens) => [tokens, tokens] as const)
+    : Promise.all([
+        toLineTokens(request.baseText, request.languageId, request.themeName),
+        toLineTokens(request.mineText, request.languageId, request.themeName),
+      ]);
+
+  void work.then(([baseLineTokens, mineLineTokens]) => {
     const response: SyntaxHighlightWorkerResponse = {
       ok: true,
       requestId: request.requestId,

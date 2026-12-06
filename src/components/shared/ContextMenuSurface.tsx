@@ -1,4 +1,4 @@
-import { memo, useEffect, useMemo, useRef } from 'react';
+import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { cssAlpha, cssVar } from '@/theme/cssUtils';
 
@@ -41,6 +41,7 @@ const ContextMenuSurface = memo(({
   zIndex = 160,
 }: ContextMenuSurfaceProps) => {
   const menuRef = useRef<HTMLDivElement | null>(null);
+  const [menuHeight, setMenuHeight] = useState(260);
 
   const flattenedItems = useMemo(
     () => sections.flatMap((section) => section.items),
@@ -101,13 +102,28 @@ const ContextMenuSurface = memo(({
       }
     };
 
+    const handleDismiss = () => onClose();
     window.addEventListener('pointerdown', handlePointerDown, true);
     window.addEventListener('keydown', handleKeyDown);
+    window.addEventListener('resize', handleDismiss);
+    window.addEventListener('scroll', handleDismiss, true);
+    window.addEventListener('blur', handleDismiss);
     return () => {
       window.removeEventListener('pointerdown', handlePointerDown, true);
       window.removeEventListener('keydown', handleKeyDown);
+      window.removeEventListener('resize', handleDismiss);
+      window.removeEventListener('scroll', handleDismiss, true);
+      window.removeEventListener('blur', handleDismiss);
     };
   }, [anchorPoint, onClose]);
+
+  useLayoutEffect(() => {
+    if (!anchorPoint || !menuRef.current) return;
+    const nextHeight = Math.ceil(menuRef.current.getBoundingClientRect().height);
+    if (nextHeight > 0) {
+      setMenuHeight((prev) => (prev === nextHeight ? prev : nextHeight));
+    }
+  }, [anchorPoint, sections]);
 
   useEffect(() => {
     if (!anchorPoint) return;
@@ -129,10 +145,10 @@ const ContextMenuSurface = memo(({
       ),
       top: Math.min(
         Math.max(anchorPoint.y, VIEWPORT_PADDING),
-        Math.max(VIEWPORT_PADDING, window.innerHeight - VIEWPORT_PADDING - 260),
+        Math.max(VIEWPORT_PADDING, window.innerHeight - VIEWPORT_PADDING - Math.min(menuHeight, window.innerHeight - VIEWPORT_PADDING * 2)),
       ),
     };
-  }, [anchorPoint, isCompactSingleAction]);
+  }, [anchorPoint, isCompactSingleAction, menuHeight]);
 
   if (!anchorPoint || !layout || typeof document === 'undefined') return null;
 
@@ -141,11 +157,12 @@ const ContextMenuSurface = memo(({
       ref={menuRef}
       role="menu"
       aria-label={ariaLabel}
-      className="motion-floating-panel fixed overflow-hidden border"
+      className="motion-floating-panel fixed overflow-x-hidden overflow-y-auto border"
       style={{
         top: layout.top,
         left: layout.left,
         width: layout.width,
+        maxHeight: 'calc(100vh - 16px)',
         zIndex,
         padding: isCompactSingleAction ? 4 : 6,
         borderRadius: 8,

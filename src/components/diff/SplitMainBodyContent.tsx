@@ -13,7 +13,7 @@ import { getTextVerticalRenderMode } from '@/utils/diff/splitRowBehavior';
 import { resolveTextSplitRowVisualTone } from '@/utils/diff/textDiffVisuals';
 import DiffRow from '@/components/diff/DiffRow';
 import SplitCell from '@/components/diff/SplitCell';
-import type { TokenSearchRange } from '@/components/shared/TokenText';
+import { EMPTY_SEARCH_RANGES, type TokenSearchRange } from '@/components/shared/TokenText';
 
 const DOUBLE_ROW_H = (ROW_H * 2) + 1;
 
@@ -164,7 +164,7 @@ export default function SplitMainBodyContent({
                 onMineLineNumberClick={!isWorkbookMode && singleLine.mineLineNo != null
                   ? (event) => onLineNumberClick(singleLineIdx ?? item.lineIdx, event.shiftKey, 'right')
                   : undefined}
-                searchRanges={singleLineIdx != null ? (searchRangesByLineIdx.get(singleLineIdx) ?? []) : []}
+                searchRanges={singleLineIdx != null ? (searchRangesByLineIdx.get(singleLineIdx) ?? EMPTY_SEARCH_RANGES) : EMPTY_SEARCH_RANGES}
                 showWhitespace={showWhitespace}
                 fontSize={fontSize}
                 allowTextSelection={!isWorkbookMode}
@@ -195,7 +195,7 @@ export default function SplitMainBodyContent({
               side="left"
               copySide="base"
               lineIdx={leftLineIdx}
-              visualRowIndex={item.lineIdx}
+              visualRowIndex={itemIndex}
               syntaxTokens={getSplitLineSyntaxTokens(syntaxPresentation, item.row.left, 'left')}
               widthMode={vertical ? 'content' : 'fill'}
               lineNumberLayout={vertical ? 'paired' : 'single'}
@@ -213,7 +213,7 @@ export default function SplitMainBodyContent({
               onMineLineNumberClick={!isWorkbookMode && item.row.left?.mineLineNo != null
                 ? (event) => onLineNumberClick(leftClickLineIdx, event.shiftKey, 'right')
                 : undefined}
-              searchRanges={leftLineIdx != null ? (searchRangesByLineIdx.get(leftLineIdx) ?? []) : []}
+              searchRanges={leftLineIdx != null ? (searchRangesByLineIdx.get(leftLineIdx) ?? EMPTY_SEARCH_RANGES) : EMPTY_SEARCH_RANGES}
               showWhitespace={showWhitespace}
               fontSize={fontSize}
               allowTextSelection={!isWorkbookMode}
@@ -236,7 +236,7 @@ export default function SplitMainBodyContent({
               side="right"
               copySide="mine"
               lineIdx={rightLineIdx}
-              visualRowIndex={item.lineIdx}
+              visualRowIndex={itemIndex}
               syntaxTokens={getSplitLineSyntaxTokens(syntaxPresentation, item.row.right, 'right')}
               widthMode={vertical ? 'content' : 'fill'}
               lineNumberLayout={vertical ? 'paired' : 'single'}
@@ -254,7 +254,7 @@ export default function SplitMainBodyContent({
               onMineLineNumberClick={!isWorkbookMode
                 ? (event) => onLineNumberClick(rightClickLineIdx, event.shiftKey, 'right')
                 : undefined}
-              searchRanges={rightLineIdx != null ? (searchRangesByLineIdx.get(rightLineIdx) ?? []) : []}
+              searchRanges={rightLineIdx != null ? (searchRangesByLineIdx.get(rightLineIdx) ?? EMPTY_SEARCH_RANGES) : EMPTY_SEARCH_RANGES}
               showWhitespace={showWhitespace}
               fontSize={fontSize}
               allowTextSelection={!isWorkbookMode}

@@ -120,8 +120,8 @@ class AppErrorBoundaryInner extends React.Component<AppErrorBoundaryProps, AppEr
     }
 
     return (
-      <div className="w-full h-full grid place-items-center p-6 bg-bg-base text-text-title font-ui">
-        <div className="max-w-[640px] grid gap-2.5 p-[20px_24px] rounded-[18px] bg-bg-surface border border-border-default shadow-2xl">
+      <div className="w-full h-full flex justify-center overflow-y-auto p-6 bg-bg-base text-text-title font-ui">
+        <div className="my-auto max-w-[640px] max-h-[calc(100vh-48px)] overflow-y-auto grid gap-2.5 p-[20px_24px] rounded-[18px] bg-bg-surface border border-border-default shadow-2xl">
           <div className="text-[18px] font-extrabold">{this.props.t('rendererErrorTitle')}</div>
           <div className="text-[13px] leading-relaxed text-text-secondary">
             {this.props.t('rendererErrorBody')}

@@ -19,6 +19,7 @@ interface UseSplitPanelHorizontalStateParams {
   dividerWidth: number;
   onWillSyncTarget?: ((targetSide: 'left' | 'right') => void) | undefined;
   onDidSync?: (() => void) | undefined;
+  onRatioChange?: ((ratio: number) => void) | undefined;
 }
 
 interface UseSplitPanelHorizontalStateResult {
@@ -56,6 +57,7 @@ export function useSplitPanelHorizontalState({
   dividerWidth,
   onWillSyncTarget,
   onDidSync,
+  onRatioChange,
 }: UseSplitPanelHorizontalStateParams): UseSplitPanelHorizontalStateResult {
   const paneContainerRef = useRef<HTMLDivElement>(null);
   const leftPaneScrollRef = useRef<HTMLDivElement>(null);
@@ -66,14 +68,20 @@ export function useSplitPanelHorizontalState({
   const pendingSplitRatioRef = useRef(initialSplitRatio);
   const syncOwnerRef = useRef<'left' | 'right' | null>(null);
   const syncReleaseFrameRef = useRef(0);
+  const prevLeftScrollRef = useRef({ top: 0, left: 0 });
+  const prevRightScrollRef = useRef({ top: 0, left: 0 });
+  const onRatioChangeRef = useRef(onRatioChange);
+  onRatioChangeRef.current = onRatioChange;
   const [splitRatio, setSplitRatio] = useState(initialSplitRatio);
   const [isResizingSplitter, setIsResizingSplitter] = useState(false);
 
   const applySplitRatioStyle = useCallback((ratio: number) => {
     const container = paneContainerRef.current;
-    if (!container) return;
-    container.style.setProperty('--split-left', `${(ratio * 100).toFixed(3)}%`);
-    container.style.setProperty('--split-right', `${((1 - ratio) * 100).toFixed(3)}%`);
+    if (container) {
+      container.style.setProperty('--split-left', `${(ratio * 100).toFixed(3)}%`);
+      container.style.setProperty('--split-right', `${((1 - ratio) * 100).toFixed(3)}%`);
+    }
+    onRatioChangeRef.current?.(ratio);
   }, []);
 
   const resolveClampedRatio = useCallback((ratio: number) => (
@@ -178,15 +186,26 @@ export function useSplitPanelHorizontalState({
     const targetSide = source === 'left' ? 'right' : 'left';
     if (!from || !to) return;
     if (syncOwnerRef.current && syncOwnerRef.current !== source) return;
-    const syncTop = Math.abs(to.scrollTop - from.scrollTop) > 1;
-    const syncLeft = Math.abs(to.scrollLeft - from.scrollLeft) > 1;
+    const prevFrom = source === 'left' ? prevLeftScrollRef.current : prevRightScrollRef.current;
+    const prevTo = source === 'left' ? prevRightScrollRef.current : prevLeftScrollRef.current;
+    const fromTopChanged = Math.abs(from.scrollTop - prevFrom.top) > 0.5;
+    const fromLeftChanged = Math.abs(from.scrollLeft - prevFrom.left) > 0.5;
+    prevFrom.top = from.scrollTop;
+    prevFrom.left = from.scrollLeft;
+
+    const syncTop = (fromTopChanged || !fromLeftChanged) && Math.abs(to.scrollTop - from.scrollTop) > 1;
+    const syncLeft = fromLeftChanged && Math.abs(to.scrollLeft - from.scrollLeft) > 1;
     if (!syncTop && !syncLeft) return;
 
     syncOwnerRef.current = source;
     onWillSyncTarget?.(targetSide);
+    const nextTop = syncTop ? from.scrollTop : to.scrollTop;
+    const nextLeft = syncLeft ? from.scrollLeft : to.scrollLeft;
+    prevTo.top = nextTop;
+    prevTo.left = nextLeft;
     to.scrollTo({
-      top: syncTop ? from.scrollTop : to.scrollTop,
-      left: syncLeft ? from.scrollLeft : to.scrollLeft,
+      top: nextTop,
+      left: nextLeft,
       behavior: 'auto',
     });
     onDidSync?.();

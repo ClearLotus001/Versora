@@ -79,13 +79,15 @@ const WorkbookFrozenPaneOverflowBar = memo(({
           style={{
             width: totalSize,
             minWidth: totalSize,
-            height: hovered ? 12 : 10,
+            height: 10,
+            transform: hovered ? 'scaleY(1.2)' : 'scaleY(1)',
+            transformOrigin: 'center',
             borderRadius: 999,
             background: hovered
               ? `linear-gradient(90deg, ${T.versionMine} 0%, ${T.versionBase} 100%)`
               : `linear-gradient(90deg, ${T.versionBase} 0%, ${T.versionMine} 100%)`,
             boxShadow: `inset 0 0 0 1px ${T.border}`,
-            transition: 'height 150ms ease, background 150ms ease',
+            transition: 'transform 150ms ease, background 150ms ease',
           }}
         />
       </div>

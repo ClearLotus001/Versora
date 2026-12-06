@@ -2286,7 +2286,7 @@ textarea::-moz-selection,
 .motion-toolbar-panel,
 .motion-hover-card,
 .motion-dialog-surface,
-[role="tooltip"] > .relative {
+.svn-tooltip-surface {
   position: relative;
   isolation: isolate;
 }
@@ -2302,7 +2302,7 @@ textarea::-moz-selection,
 .motion-floating-panel::before,
 .motion-hover-card::before,
 .motion-dialog-surface::before,
-[role="tooltip"] > .relative::before {
+.svn-tooltip-surface::before {
   content: '';
   position: absolute;
   inset: 0;
@@ -2340,7 +2340,7 @@ textarea::-moz-selection,
 .theme-light .motion-floating-panel::before,
 .theme-light .motion-hover-card::before,
 .theme-light .motion-dialog-surface::before,
-.theme-light [role="tooltip"] > .relative::before {
+.theme-light .svn-tooltip-surface::before {
   opacity: 0.78;
 }
 
@@ -2351,7 +2351,7 @@ textarea::-moz-selection,
 .theme-hc .motion-floating-panel::before,
 .theme-hc .motion-hover-card::before,
 .theme-hc .motion-dialog-surface::before,
-.theme-hc [role="tooltip"] > .relative::before {
+.theme-hc .svn-tooltip-surface::before {
   display: none;
 }
 
@@ -2366,7 +2366,7 @@ textarea::-moz-selection,
 .motion-dialog-surface,
 .motion-floating-panel,
 .motion-hover-card,
-[role="tooltip"] > .relative,
+.svn-tooltip-surface,
 .app-toolbar [role="menu"],
 .home-hero-panel,
 .home-action-card {
@@ -2374,7 +2374,7 @@ textarea::-moz-selection,
   outline-offset: -1px;
 }
 
-[role="tooltip"] > .relative {
+.svn-tooltip-surface {
   background:
     radial-gradient(
       ellipse at 12% 0%,
@@ -2398,9 +2398,9 @@ textarea::-moz-selection,
 .app-toolbar__group,
 .app-toolbar__control-surface:not(.text-accent),
 .app-stats-bar [class*="rounded-full"],
-.motion-toolbar-panel [class*="rounded"],
-.motion-floating-panel [class*="rounded"],
-.motion-dialog-surface [class*="rounded"],
+.motion-toolbar-panel :where([class*="rounded"]:not(.bg-accent):not(.border-diff-remove-border)),
+.motion-floating-panel :where([class*="rounded"]:not([data-calendar-day="true"]):not(.bg-accent):not(.border-diff-remove-border)),
+.motion-dialog-surface :where([class*="rounded"]:not(.bg-accent):not(.border-diff-remove-border):not(.bg-transparent)),
 .home-hint-row__mark,
 .home-action-card__icon {
   border-color: var(--liquid-glass-border) !important;
@@ -3458,6 +3458,33 @@ select:focus {
 ::-webkit-scrollbar-thumb {
   background-color: color-mix(in srgb, var(--text-secondary) 30%, transparent);
   border-color: transparent;
+}
+
+.theme-hc ::-webkit-scrollbar-thumb {
+  background-color: color-mix(in srgb, var(--text-primary) 55%, transparent);
+}
+
+.theme-hc .app-toolbar,
+.theme-hc .app-stats-bar,
+.theme-hc .motion-dialog-overlay,
+.theme-hc .svn-tooltip-surface {
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+}
+
+@keyframes collapseDockPulse {
+  0% {
+    opacity: 0.2;
+    transform: scaleY(0.82);
+  }
+  35% {
+    opacity: 1;
+    transform: scaleY(1.18);
+  }
+  100% {
+    opacity: 0.92;
+    transform: scaleY(1);
+  }
 }
 
 /* The home toolbar keeps its controls, but shares the stage background directly. */

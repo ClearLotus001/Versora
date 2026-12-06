@@ -170,6 +170,7 @@ export default function useDiffLoader({
     revisionActions.setQueryError('');
     revisionActions.setLoadingMore(false);
     revisionActions.setSearchingDateTime(false);
+    revisionActions.setSwitching(false);
   }, [
     revisionActions,
     revisionQuerySeqRef,
@@ -185,7 +186,6 @@ export default function useDiffLoader({
       newComparison?: boolean;
     },
   ) => {
-    if (options?.newComparison) onOpenComparison(transportData);
     const seq = options?.seq ?? ++loadSeqRef.current;
     const applyStart = getNow();
     const compareMode = options?.compareMode ?? workbookCompareModeRef.current;
@@ -196,8 +196,8 @@ export default function useDiffLoader({
       hasPreparedDiff: Boolean(getPreparedDiffLinesForMode(transportData, compareMode)),
       source: transportData.perf?.source ?? 'local-dev',
     });
-    const data = materializeCompactTransportDiffData(transportData);
     const previousData = currentDiffDataRef.current;
+    const data = materializeCompactTransportDiffData(transportData);
     if (previousData && buildDiffSessionKey(previousData) !== buildDiffSessionKey(data)) {
       diffResultCacheRef.current.clear();
       clearWorkbookCanvasBitmapCache();
@@ -242,6 +242,7 @@ export default function useDiffLoader({
         nextBaseWorkbookMetadata: DiffData['baseWorkbookMetadata'],
         nextMineWorkbookMetadata: DiffData['mineWorkbookMetadata'],
       ) => {
+        if (options?.newComparison) onOpenComparison(nextData);
         currentDiffDataRef.current = nextData;
         resetViewStateRefsForDiff();
         resetRevisionUiStateForDiff(nextData);
@@ -254,6 +255,8 @@ export default function useDiffLoader({
           workbookCompareMode: compareMode,
           preservedWorkbookViewState,
           diffLines: nextDiffLines,
+          binaryDiff: nextData.binaryDiff ?? null,
+          textEncoding: nextData.textEncoding ?? null,
           diffSourceNoticeCode: nextData.sourceNoticeCode ?? null,
           workbookArtifactDiff: nextData.workbookArtifactDiff ?? null,
           baseWorkbookMetadata: nextBaseWorkbookMetadata ?? null,
@@ -279,6 +282,7 @@ export default function useDiffLoader({
         const isVersionedTwoFilePair = Boolean(data.revisionSwitchableSides);
         if (
           !bridge
+          || data.binaryDiff
           || isWorkbookFileName(data.fileName || data.baseName || data.mineName)
           || (
             isVersionedTwoFilePair
@@ -340,6 +344,22 @@ export default function useDiffLoader({
           ...(requestToCommitMs != null ? { requestToCommitMs } : {}) });
         recordPerfBridgeEvent('apply-diff-data:commit', { seq, compareMode, fileName: data.fileName,
           artifactId: descriptor.artifactId, displayRows: descriptor.rows.kinds.length, rendererApplyMs, requestToCommitMs });
+        return;
+      }
+      if (data.binaryDiff) {
+        hydrateDiffSession(data, [], null, null);
+        const rendererApplyMs = getNow() - applyStart;
+        const requestStartedAt = loadStartedAtBySeqRef.current.get(seq);
+        const requestToCommitMs = requestStartedAt == null ? null : getNow() - requestStartedAt;
+        diffLoadActions.setMetrics({
+          source: data.perf?.source ?? 'local-dev',
+          ...data.perf,
+          textResolveMs: 0,
+          diffMs: 0,
+          rendererApplyMs,
+          ...(requestToCommitMs != null ? { requestToCommitMs } : {}),
+          diffLineCount: 0,
+        });
         return;
       }
       if (isWorkbookFileName(data.fileName || data.baseName || data.mineName)
@@ -582,6 +602,8 @@ export default function useDiffLoader({
     } catch (error) {
       failDiffLoad(seq, error);
       return false;
+    } finally {
+      loadStartedAtBySeqRef.current.delete(seq);
     }
   }, [applyDiffData, beginDiffLoad, currentDiffDataRef, failDiffLoad, loadSeqRef, workbookCompareModeRef]);
 

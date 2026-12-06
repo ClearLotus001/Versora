@@ -210,6 +210,10 @@ const LocalFileCompareDialog = memo(({
   const busy = isSubmitting || pickingSide !== null;
 
   useEffect(() => {
+    setIsSubmitting(false);
+  }, [animationState]);
+
+  useEffect(() => {
     const preventDroppedFileNavigation = (event: DragEvent) => {
       if (!Array.from(event.dataTransfer?.types ?? []).includes('Files')) return;
       event.preventDefault();
@@ -222,11 +226,10 @@ const LocalFileCompareDialog = memo(({
     };
   }, []);
 
-  const applySelectedFile = (side: LocalFilePickSide, selected: LocalDiffFilePickResult) => {
-    const nextBaseFile = side === 'base' ? selected : baseFile;
-    const nextMineFile = side === 'mine' ? selected : mineFile;
-    if (side === 'base') setBaseFile(selected);
-    else setMineFile(selected);
+  const validatePair = (
+    nextBaseFile: LocalDiffFilePickResult | null,
+    nextMineFile: LocalDiffFilePickResult | null,
+  ) => {
     if (
       nextBaseFile
       && nextMineFile
@@ -240,6 +243,14 @@ const LocalFileCompareDialog = memo(({
       return;
     }
     setLocalError('');
+  };
+
+  const applySelectedFile = (side: LocalFilePickSide, selected: LocalDiffFilePickResult) => {
+    const nextBaseFile = side === 'base' ? selected : baseFile;
+    const nextMineFile = side === 'mine' ? selected : mineFile;
+    if (side === 'base') setBaseFile(selected);
+    else setMineFile(selected);
+    validatePair(nextBaseFile, nextMineFile);
   };
 
   const handlePick = async (side: LocalFilePickSide) => {
@@ -296,7 +307,7 @@ const LocalFileCompareDialog = memo(({
     if (busy) return;
     setBaseFile(mineFile);
     setMineFile(baseFile);
-    setLocalError('');
+    validatePair(mineFile, baseFile);
   };
 
   const handleCompare = () => {

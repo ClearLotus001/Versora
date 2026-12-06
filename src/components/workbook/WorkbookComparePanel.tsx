@@ -744,24 +744,26 @@ const WorkbookComparePanel = memo(({
     const desiredScrollLeft = Math.max(0, targetLeft - frozenWidth - desiredPadding);
     const scrollBehavior = strategy === 'focus' ? 'smooth' : 'smart';
 
-    if (span.endCol < freezeColumnCount && virtualColumns.isFrozenOverflowing && frozenColumnsScroller) {
-      const frozenLeftBoundary = frozenColumnsScroller.scrollLeft + desiredPadding;
-      const frozenRightBoundary = frozenColumnsScroller.scrollLeft + virtualColumns.frozenWidth - desiredPadding;
-      if (
-        strategy === 'focus'
-        || targetLeftWithinFrozenPane < frozenLeftBoundary
-        || targetRightWithinFrozenPane > frozenRightBoundary
-      ) {
-        scrollElementForNavigation(frozenColumnsScroller, {
-          left: Math.max(
-            0,
-            Math.min(
-              targetLeftWithinFrozenPane - desiredPadding,
-              virtualColumns.fullFrozenWidth - virtualColumns.frozenWidth,
+    if (span.endCol < freezeColumnCount) {
+      if (virtualColumns.isFrozenOverflowing && frozenColumnsScroller) {
+        const frozenLeftBoundary = frozenColumnsScroller.scrollLeft + desiredPadding;
+        const frozenRightBoundary = frozenColumnsScroller.scrollLeft + virtualColumns.frozenWidth - desiredPadding;
+        if (
+          strategy === 'focus'
+          || targetLeftWithinFrozenPane < frozenLeftBoundary
+          || targetRightWithinFrozenPane > frozenRightBoundary
+        ) {
+          scrollElementForNavigation(frozenColumnsScroller, {
+            left: Math.max(
+              0,
+              Math.min(
+                targetLeftWithinFrozenPane - desiredPadding,
+                virtualColumns.fullFrozenWidth - virtualColumns.frozenWidth,
+              ),
             ),
-          ),
-          behavior: scrollBehavior,
-        });
+            behavior: scrollBehavior,
+          });
+        }
       }
       return true;
     }
@@ -803,22 +805,24 @@ const WorkbookComparePanel = memo(({
     if (!container) return;
     const frozenColumnsScroller = frozenColumnsScrollRef.current;
 
-    if (region.endCol < freezeColumnCount && virtualColumns.isFrozenOverflowing && frozenColumnsScroller) {
-      const startEntry = virtualColumns.columnLayoutByColumn.get(region.startCol);
-      const endEntry = virtualColumns.columnLayoutByColumn.get(region.endCol);
-      if (startEntry && endEntry) {
-        const desiredPadding = 24;
-        const targetLeft = startEntry.absoluteOffset ?? startEntry.offset;
-        const targetRight = (endEntry.absoluteOffset ?? endEntry.offset) + endEntry.width;
-        const maxScrollLeft = Math.max(0, virtualColumns.fullFrozenWidth - virtualColumns.frozenWidth);
-        if (
-          targetLeft < frozenColumnsScroller.scrollLeft + desiredPadding
-          || targetRight > frozenColumnsScroller.scrollLeft + virtualColumns.frozenWidth - desiredPadding
-        ) {
-          scrollElementForNavigation(frozenColumnsScroller, {
-            left: Math.max(0, Math.min(targetLeft - desiredPadding, maxScrollLeft)),
-            behavior: 'smooth',
-          });
+    if (region.endCol < freezeColumnCount) {
+      if (virtualColumns.isFrozenOverflowing && frozenColumnsScroller) {
+        const startEntry = virtualColumns.columnLayoutByColumn.get(region.startCol);
+        const endEntry = virtualColumns.columnLayoutByColumn.get(region.endCol);
+        if (startEntry && endEntry) {
+          const desiredPadding = 24;
+          const targetLeft = startEntry.absoluteOffset ?? startEntry.offset;
+          const targetRight = (endEntry.absoluteOffset ?? endEntry.offset) + endEntry.width;
+          const maxScrollLeft = Math.max(0, virtualColumns.fullFrozenWidth - virtualColumns.frozenWidth);
+          if (
+            targetLeft < frozenColumnsScroller.scrollLeft + desiredPadding
+            || targetRight > frozenColumnsScroller.scrollLeft + virtualColumns.frozenWidth - desiredPadding
+          ) {
+            scrollElementForNavigation(frozenColumnsScroller, {
+              left: Math.max(0, Math.min(targetLeft - desiredPadding, maxScrollLeft)),
+              behavior: 'smooth',
+            });
+          }
         }
       }
       return;
